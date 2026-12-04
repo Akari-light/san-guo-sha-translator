@@ -101,7 +101,6 @@ class _Workspace extends StatefulWidget {
 
 class _WorkspaceState extends State<_Workspace> {
   final _search = WebSearchController();
-  final _outlineKey = GlobalKey();
   final _visited = <WebSection>{};
 
   WebLocation get _location => widget.location;
@@ -213,60 +212,89 @@ class _WorkspaceState extends State<_Workspace> {
           _location.id != null &&
           _location.category != null &&
           (section != WebSection.room || widget.room?.room != null);
+      final catalog =
+          section == WebSection.generals || section == WebSection.library;
       final split =
-          size.maxWidth >= 800 &&
+          size.maxWidth >= (catalog ? 930 : 800) &&
           section != WebSection.home &&
+          (!catalog || read) &&
           (section != WebSection.room || widget.room?.room != null);
-      final outline = IndexedStack(
-        key: _outlineKey,
-        index: section.index,
-        sizing: StackFit.expand,
-        children: [
-          for (final tab in WebSection.values)
-            if (_visited.contains(tab))
-              TickerMode(enabled: tab == section, child: _destination(tab))
-            else
-              const SizedBox.shrink(),
-        ],
-      );
-      final reader = read
-          ? WebReader(
-              key: ValueKey(_location.uri),
-              location: _location,
-              onBack: () => _navigate(section),
-            )
-          : const Center(
-              child: Text('Select an entry to read its translation.'),
-            );
-      if (split) {
-        final width = size.maxWidth;
-        final sidebarWidth = switch (section) {
-          WebSection.codex => width >= 1100 ? 370.0 : 300.0,
-          WebSection.search || WebSection.room => width >= 1100 ? 425.0 : 340.0,
-          _ => width * .59,
-        };
-        return Row(
-          children: [
-            SizedBox(width: sidebarWidth, child: outline),
-            const VerticalDivider(width: 1),
-            Expanded(child: reader),
-          ],
-        );
-      }
+      final width = size.maxWidth;
+      final outlineWidth = !split
+          ? width
+          : switch (section) {
+              WebSection.codex => width >= 1100 ? 370.0 : 300.0,
+              WebSection.search ||
+              WebSection.room => width >= 1100 ? 425.0 : 340.0,
+              _ => width * .55,
+            };
       return Stack(
         fit: StackFit.expand,
         children: [
-          Offstage(
-            offstage: read,
-            child: ExcludeFocus(excluding: read, child: outline),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: outlineWidth,
+            child: Offstage(
+              offstage: read && !split,
+              child: ExcludeFocus(
+                excluding: read && !split,
+                child: IndexedStack(
+                  index: section.index,
+                  sizing: StackFit.expand,
+                  children: [
+                    for (final tab in WebSection.values)
+                      if (_visited.contains(tab))
+                        TickerMode(
+                          enabled: tab == section,
+                          child: _destination(
+                            tab,
+                            compact: catalog && split && tab == section,
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+            ),
           ),
-          if (read) reader,
+          if (split)
+            Positioned(
+              left: outlineWidth,
+              top: 0,
+              bottom: 0,
+              child: const VerticalDivider(width: 1),
+            ),
+          if (read || split)
+            Positioned(
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: split ? outlineWidth + 1 : 0,
+              child: read
+                  ? WebReader(
+                      key: ValueKey(_location.uri),
+                      location: _location,
+                      onBack: () => _navigate(section),
+                      onSkill: (index) => _entry(
+                        section,
+                        _location.category!,
+                        _location.id!,
+                        skill: index,
+                      ),
+                    )
+                  : const Center(
+                      child: Text('Select an entry to read its translation.'),
+                    ),
+            ),
         ],
       );
     },
   );
 
-  Widget _destination(WebSection tab) {
+  Widget _destination(WebSection tab, {required bool compact}) {
     final selected = tab == _location.section ? _location.id : null;
     return switch (tab) {
       WebSection.home => WebHome(
@@ -285,11 +313,13 @@ class _WorkspaceState extends State<_Workspace> {
       ),
       WebSection.generals => WebCatalog(
         category: SearchCategory.generals,
+        compact: compact,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.generals, id),
       ),
       WebSection.library => WebCatalog(
         category: SearchCategory.cards,
+        compact: compact,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.cards, id),
       ),

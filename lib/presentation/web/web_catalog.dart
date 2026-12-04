@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SliverConstraints;
 
+import '../../core/models/expansion.dart';
+import '../../core/theme/app_theme.dart';
 import '../../features/codex/data/models/codex_entry_dto.dart';
 import '../../features/codex/data/repository/codex_loader.dart';
+import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
+import '../../features/generals/domain/general_filter.dart';
+import '../../features/library/data/models/library_dto.dart';
 import '../../features/library/data/repository/library_loader.dart';
+import '../../features/library/domain/library_filter.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import 'web_style.dart';
 
@@ -13,8 +20,10 @@ typedef _GalleryItem = ({
   String chinese,
   String image,
   String group,
-  String? expansion,
+  String? detail,
 });
+
+enum _Sort { defaultOrder, name, cardId, power }
 
 class WebCatalog extends StatefulWidget {
   const WebCatalog({
@@ -22,56 +31,46 @@ class WebCatalog extends StatefulWidget {
     required this.category,
     required this.selectedId,
     required this.onOpen,
+    this.compact = false,
   });
 
   final SearchCategory category;
   final String? selectedId;
   final ValueChanged<String> onOpen;
+  final bool compact;
 
   @override
   State<WebCatalog> createState() => _WebCatalogState();
 }
 
 class _WebCatalogState extends State<WebCatalog> {
-  late Future<List<_GalleryItem>> _items = _load();
+  late Future<List<Object>> _items = _load();
   final _scroll = ScrollController();
-  String? _group;
-  String? _expansion;
+  final _groups = <String>{};
+  final _expansions = <Expansion>{};
+  final _subtypes = <String>{};
+  _Sort _sort = _Sort.defaultOrder;
+  bool _reversed = false;
+  ({int columns, double stride, double start})? _grid;
+  double? _galleryOffset;
+  double? _restoreOffset;
+  String? _revealId;
+  bool _adjustScheduled = false;
 
   bool get _generals => widget.category == SearchCategory.generals;
 
-  Future<List<_GalleryItem>> _load() async {
-    if (_generals) {
-      final generals = await GeneralLoader().getGenerals();
-      return [
-        for (final card in generals)
-          (
-            id: card.id,
-            english: card.nameEn,
-            chinese: card.nameCn,
-            image: card.imagePath,
-            group: card.faction,
-            expansion: card.expansion.labelEn,
-          ),
-      ];
-    }
-    final cards = await LibraryLoader().getCards();
-    return [
-      for (final card in cards)
-        (
-          id: card.id,
-          english: card.nameEn,
-          chinese: card.nameCn,
-          image: card.imagePath,
-          group: card.categoryEn,
-          expansion: null,
-        ),
-    ];
-  }
+  Future<List<Object>> _load() async =>
+      _generals ? GeneralLoader().getGenerals() : LibraryLoader().getCards();
 
-  void _filter(ValueChanged<String?> update, String? value) {
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() => update(value == '' ? null : value));
+  @override
+  void didUpdateWidget(WebCatalog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedId == null && oldWidget.selectedId != null) {
+      _restoreOffset = _galleryOffset;
+      _galleryOffset = null;
+    } else if (widget.compact && !oldWidget.compact) {
+      _revealId = widget.selectedId;
+    }
   }
 
   @override
@@ -79,6 +78,80 @@ class _WebCatalogState extends State<WebCatalog> {
     _scroll.dispose();
     super.dispose();
   }
+
+  void _change(VoidCallback change) {
+    _galleryOffset = null;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(change);
+  }
+
+  void _toggle<T>(Set<T> selected, T value) {
+    if (!selected.remove(value)) selected.add(value);
+  }
+
+  List<_GalleryItem> _visible(List<Object> all) {
+    if (_generals) {
+      final order = switch (_sort) {
+        _Sort.defaultOrder => GeneralSortOrder.none,
+        _Sort.name =>
+          _reversed ? GeneralSortOrder.nameZA : GeneralSortOrder.nameAZ,
+        _Sort.cardId => GeneralSortOrder.serialNumber,
+        _Sort.power =>
+          _reversed
+              ? GeneralSortOrder.powerLowest
+              : GeneralSortOrder.powerHighest,
+      };
+      final result = GeneralFilterState(
+        factions: _groups,
+        expansions: _expansions,
+        sortOrder: order,
+      ).apply(all.cast<GeneralCard>());
+      return [
+        for (final card
+            in _sort == _Sort.cardId && _reversed ? result.reversed : result)
+          (
+            id: card.id,
+            english: card.nameEn,
+            chinese: card.nameCn,
+            image: card.imagePath,
+            group: card.faction,
+            detail: card.expansion.labelEn,
+          ),
+      ];
+    }
+    final order = _sort == _Sort.name
+        ? (_reversed ? LibrarySortOrder.nameZA : LibrarySortOrder.nameAZ)
+        : LibrarySortOrder.none;
+    return [
+      for (final card in LibraryFilterState(
+        categories: _groups,
+        subcategories: _subtypes,
+        sortOrder: order,
+      ).apply(all.cast<LibraryDTO>()))
+        (
+          id: card.id,
+          english: card.nameEn,
+          chinese: card.nameCn,
+          image: card.imagePath,
+          group: card.categoryEn,
+          detail: card.subCategoryEn,
+        ),
+    ];
+  }
+
+  Set<String> _subtypeOptions(List<LibraryDTO> cards) => {
+    for (final card in cards)
+      if (_groups.contains(card.categoryEn) &&
+          (card.subCategoryEn?.isNotEmpty ?? false))
+        card.subCategoryEn!,
+  };
+
+  Color _groupColor(String group) => _generals
+      ? AppTheme.factionColor(group)
+      : AppTheme.categoryColor(
+          group,
+          Theme.of(context).brightness == Brightness.dark,
+        );
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
@@ -95,138 +168,405 @@ class _WebCatalogState extends State<WebCatalog> {
           ),
         );
       }
-      final items = snapshot.data ?? [];
-      final groups =
-          items
-              .map((item) => item.group)
-              .where((group) => group.isNotEmpty)
-              .toSet()
-              .toList()
-            ..sort();
-      final expansions =
-          items.map((item) => item.expansion).nonNulls.toSet().toList()..sort();
-      final visible = items
-          .where(
-            (item) =>
-                (_group == null || item.group == _group) &&
-                (_expansion == null || item.expansion == _expansion),
-          )
-          .toList();
-      return LayoutBuilder(
-        builder: (context, size) {
-          final sidebar = size.maxWidth >= 690;
-          final filters = [
-            _dropdown(
-              _generals ? 'Faction' : 'Category',
-              _group,
-              groups,
-              (v) => _group = v,
-            ),
-            if (_generals)
-              _dropdown(
-                'Expansion',
-                _expansion,
-                expansions,
-                (v) => _expansion = v,
+      final all = snapshot.data ?? [];
+      final visible = _visible(all);
+      return Scrollbar(
+        controller: _scroll,
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            SliverToBoxAdapter(child: _controls(all, visible.length)),
+            if (visible.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: Text('No entries match these filters.')),
+              )
+            else
+              SliverLayoutBuilder(
+                builder: (context, constraints) =>
+                    _gallery(constraints, visible),
               ),
-          ];
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              WebPaneTitle(
-                _generals ? 'Generals' : 'Library',
-                subtitle:
-                    '${visible.length} ${_generals ? 'generals' : 'cards'}',
-              ),
-              const Divider(height: 1),
-              if (!sidebar)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                  child: Wrap(spacing: 8, runSpacing: 8, children: filters),
-                ),
-              Expanded(
-                child: Row(
-                  children: [
-                    if (sidebar) ...[
-                      SizedBox(
-                        width: 166,
-                        child: ListView(
-                          padding: const EdgeInsets.all(12),
-                          children: [
-                            for (final filter in filters)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: filter,
-                              ),
-                          ],
-                        ),
-                      ),
-                      const VerticalDivider(width: 1),
-                    ],
-                    Expanded(
-                      child: visible.isEmpty
-                          ? const Center(
-                              child: Text('No entries match these filters.'),
-                            )
-                          : Scrollbar(
-                              controller: _scroll,
-                              child: GridView.builder(
-                                controller: _scroll,
-                                padding: const EdgeInsets.all(16),
-                                gridDelegate:
-                                    const SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 174,
-                                      mainAxisExtent: 218,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                    ),
-                                itemCount: visible.length,
-                                itemBuilder: (context, index) {
-                                  final item = visible[index];
-                                  return _GalleryTile(
-                                    item: item,
-                                    selected: widget.selectedId == item.id,
-                                    onTap: () => widget.onOpen(item.id),
-                                  );
-                                },
-                              ),
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
+          ],
+        ),
       );
     },
   );
 
-  Widget _dropdown(
-    String label,
-    String? value,
-    List<String> options,
-    ValueChanged<String?> update,
-  ) => SizedBox(
-    width: 142,
-    child: DropdownButtonFormField<String>(
-      initialValue: value ?? '',
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
-      ),
-      items: [
-        DropdownMenuItem(value: '', child: Text('All')),
-        for (final option in options)
-          DropdownMenuItem(
-            value: option,
-            child: Text(option, overflow: TextOverflow.ellipsis),
+  Widget _controls(List<Object> all, int count) {
+    final cards = _generals ? const <LibraryDTO>[] : all.cast<LibraryDTO>();
+    final generals = _generals
+        ? all.cast<GeneralCard>()
+        : const <GeneralCard>[];
+    final groups = {
+      for (final card
+          in _generals
+              ? generals.map((e) => e.faction)
+              : cards.map((e) => e.categoryEn))
+        if (card.isNotEmpty) card,
+    };
+    final groupOrder = _generals
+        ? const ['Wei', 'Shu', 'Wu', 'Qun', 'God', 'Utilities']
+        : LibraryDTO.categoryOrder;
+    final ordered = [
+      ...groupOrder.where(groups.contains),
+      ...groups.where((group) => !groupOrder.contains(group)),
+    ];
+    final expansionOptions = generals.map((card) => card.expansion).toSet();
+    final subtypes = _subtypeOptions(cards).toList()..sort();
+    final filtered =
+        _groups.isNotEmpty || _expansions.isNotEmpty || _subtypes.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 17),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _generals ? 'Generals' : 'Library',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+              if (filtered)
+                TextButton(
+                  onPressed: () => _change(() {
+                    _groups.clear();
+                    _expansions.clear();
+                    _subtypes.clear();
+                  }),
+                  child: const Text('Clear filters'),
+                ),
+            ],
           ),
-      ],
-      onChanged: (value) => _filter(update, value),
-    ),
+          const SizedBox(height: 10),
+          _FilterRow(
+            label: _generals ? 'Faction' : 'Category',
+            children: [
+              _chip(
+                'All',
+                _groups.isEmpty,
+                () => _change(() {
+                  _groups.clear();
+                  _subtypes.clear();
+                }),
+                semantics: _generals ? 'All factions' : 'All categories',
+              ),
+              for (final group in ordered)
+                _chip(
+                  group,
+                  _groups.contains(group),
+                  () => _change(() {
+                    _toggle(_groups, group);
+                    _subtypes.retainAll(_subtypeOptions(cards));
+                  }),
+                  accent: _groupColor(group),
+                ),
+            ],
+          ),
+          if (_generals)
+            _FilterRow(
+              label: 'Expansion',
+              children: [
+                _chip(
+                  'All',
+                  _expansions.isEmpty,
+                  () => _change(_expansions.clear),
+                  semantics: 'All expansions',
+                ),
+                for (final expansion in Expansion.values.where(
+                  expansionOptions.contains,
+                ))
+                  _chip(
+                    expansion.labelEn,
+                    _expansions.contains(expansion),
+                    () => _change(() => _toggle(_expansions, expansion)),
+                  ),
+              ],
+            ),
+          if (subtypes.isNotEmpty)
+            _FilterRow(
+              label: 'Subtype',
+              children: [
+                _chip(
+                  'All',
+                  _subtypes.isEmpty,
+                  () => _change(_subtypes.clear),
+                  semantics: 'All subtypes',
+                ),
+                for (final subtype in subtypes)
+                  _chip(
+                    subtype,
+                    _subtypes.contains(subtype),
+                    () => _change(() => _toggle(_subtypes, subtype)),
+                  ),
+              ],
+            ),
+          const Divider(height: 18),
+          _FilterRow(
+            label: 'Sort',
+            children: [
+              _sortButton('Default', _Sort.defaultOrder),
+              _sortButton('Name', _Sort.name),
+              if (_generals) ...[
+                _sortButton('Card ID', _Sort.cardId),
+                _sortButton('Power', _Sort.power),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              '$count ${_generals ? 'generals' : 'cards'}',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(
+    String label,
+    bool selected,
+    VoidCallback onTap, {
+    Color? accent,
+    String? semantics,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return FilterChip(
+      label: Text(label, semanticsLabel: semantics),
+      selected: selected,
+      showCheckmark: false,
+      avatar: accent == null
+          ? null
+          : Icon(Icons.circle, color: accent, size: 9),
+      selectedColor: accent == null
+          ? colors.primaryContainer
+          : Color.alphaBlend(accent.withValues(alpha: .22), colors.surface),
+      side: BorderSide(
+        color: selected ? accent ?? colors.primary : colors.outlineVariant,
+      ),
+      onSelected: (_) => onTap(),
+    );
+  }
+
+  Widget _sortButton(String label, _Sort sort) {
+    final active = _sort == sort;
+    final icon = _reversed != (sort == _Sort.power)
+        ? Icons.arrow_downward
+        : Icons.arrow_upward;
+    return ChoiceChip(
+      selected: active,
+      showCheckmark: false,
+      label: Text(label),
+      avatar: active && sort != _Sort.defaultOrder
+          ? Icon(icon, size: 14)
+          : null,
+      onSelected: (_) => _change(() {
+        _reversed = active && sort != _Sort.defaultOrder && !_reversed;
+        _sort = sort;
+      }),
+    );
+  }
+
+  Widget _gallery(SliverConstraints constraints, List<_GalleryItem> items) {
+    const gap = 14.0;
+    final width = constraints.crossAxisExtent;
+    final minWidth = widget.compact || width < 650 ? 145 : 200;
+    final available = (width - 36).clamp(0.0, double.infinity);
+    final columns = ((available + gap) / (minWidth + gap)).floor().clamp(1, 12);
+    final cell = ((available - (columns - 1) * gap) / columns).clamp(
+      0.0,
+      240.0,
+    );
+    final inset = (width - cell * columns - gap * (columns - 1)) / 2;
+    final artworkHeight = cell * 880 / 630;
+    final extent = artworkHeight + 82;
+    _adjustScroll(
+      columns: columns,
+      stride: extent + gap,
+      start: constraints.precedingScrollExtent,
+      items: items,
+    );
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(inset, 0, inset, 24),
+      sliver: SliverGrid.builder(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisExtent: extent,
+          mainAxisSpacing: gap,
+          crossAxisSpacing: gap,
+        ),
+        itemCount: items.length,
+        itemBuilder: (context, index) {
+          final item = items[index];
+          return _GalleryTile(
+            item: item,
+            accent: _groupColor(item.group),
+            selected: widget.selectedId == item.id,
+            onTap: () {
+              if (widget.selectedId == null) _galleryOffset = _scroll.offset;
+              widget.onOpen(item.id);
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  void _adjustScroll({
+    required int columns,
+    required double stride,
+    required double start,
+    required List<_GalleryItem> items,
+  }) {
+    final previous = _grid;
+    final next = (columns: columns, stride: stride, start: start);
+    _grid = next;
+    if (_adjustScheduled || !_scroll.hasClients) return;
+    final offset = _scroll.offset;
+    double? target = _restoreOffset;
+    _restoreOffset = null;
+    if (_revealId case final String id when target == null) {
+      final index = items.indexWhere((item) => item.id == id);
+      if (index >= 0 && offset >= start) {
+        target = start + (index ~/ columns) * stride;
+      }
+    }
+    _revealId = null;
+    if (target == null &&
+        previous != null &&
+        previous != next &&
+        offset > previous.start) {
+      final gridOffset = (offset - previous.start) / previous.stride;
+      final firstItem = gridOffset.floor() * previous.columns;
+      target = start + (firstItem ~/ columns + (gridOffset % 1)) * stride;
+    }
+    if (target == null) return;
+    final destination = target;
+    _adjustScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _adjustScheduled = false;
+      if (mounted && _scroll.hasClients) {
+        _scroll.jumpTo(
+          destination.clamp(0.0, _scroll.position.maxScrollExtent),
+        );
+      }
+    });
+  }
+}
+
+class _FilterRow extends StatelessWidget {
+  const _FilterRow({required this.label, required this.children});
+  final String label;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, size) {
+      final wide = size.maxWidth >= 900;
+      final row = wide
+          ? Wrap(spacing: 7, runSpacing: 1, children: children)
+          : _ScrollableOptions(children: children);
+      final heading = Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium,
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: wide
+            ? Row(
+                children: [
+                  SizedBox(width: 84, child: heading),
+                  Expanded(child: row),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [heading, row],
+              ),
+      );
+    },
+  );
+}
+
+class _ScrollableOptions extends StatefulWidget {
+  const _ScrollableOptions({required this.children});
+  final List<Widget> children;
+
+  @override
+  State<_ScrollableOptions> createState() => _ScrollableOptionsState();
+}
+
+class _ScrollableOptionsState extends State<_ScrollableOptions> {
+  final _scroll = ScrollController();
+  bool _more = false;
+  bool _atStart = true;
+
+  bool _onMetrics(ScrollMetrics metrics) {
+    final more = metrics.extentAfter > 1;
+    final start = metrics.extentBefore <= 1;
+    if (more != _more || start != _atStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {
+            _more = more;
+            _atStart = start;
+          });
+        }
+      });
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) => _onMetrics(notification.metrics),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) => _onMetrics(notification.metrics),
+            child: SingleChildScrollView(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final child in widget.children)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: child,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (_more || !_atStart)
+        IconButton(
+          tooltip: _more ? 'More options' : 'First options',
+          onPressed: () => _scroll.animateTo(
+            _more
+                ? (_scroll.offset + 180).clamp(
+                    0.0,
+                    _scroll.position.maxScrollExtent,
+                  )
+                : 0,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+          ),
+          icon: Icon(_more ? Icons.chevron_right : Icons.first_page, size: 19),
+        ),
+    ],
   );
 }
 
@@ -234,48 +574,61 @@ class _GalleryTile extends StatelessWidget {
   const _GalleryTile({
     required this.item,
     required this.selected,
+    required this.accent,
     required this.onTap,
   });
-
   final _GalleryItem item;
   final bool selected;
+  final Color accent;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final border = BorderRadius.circular(8);
     return Semantics(
       selected: selected,
       child: Material(
-        color: selected ? colors.surfaceContainerHighest : colors.surface,
+        color: selected ? colors.primaryContainer : colors.surface,
         shape: RoundedRectangleBorder(
           side: BorderSide(
             color: selected ? colors.primary : colors.outlineVariant,
           ),
-          borderRadius: border,
+          borderRadius: BorderRadius.circular(14),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          mouseCursor: SystemMouseCursors.click,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: WebArtwork(item.image),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    WebArtwork(
+                      item.image,
+                      fit: BoxFit.contain,
+                      alignment: Alignment.center,
+                    ),
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: onTap,
+                        excludeFromSemantics: true,
+                        canRequestFocus: false,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item.english,
+                      item.english.isEmpty ? item.chinese : item.english,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall,
@@ -285,6 +638,24 @@ class _GalleryTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
+                    ),
+                    Row(
+                      children: [
+                        Icon(Icons.circle, color: accent, size: 7),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            [
+                              item.group,
+                              if (item.detail?.isNotEmpty ?? false)
+                                item.detail!,
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

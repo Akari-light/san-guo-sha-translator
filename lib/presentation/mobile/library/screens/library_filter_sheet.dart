@@ -1,75 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:sgs_sha/features/library/data/models/library_dto.dart';
 import 'package:sgs_sha/core/theme/app_theme.dart';
+import 'package:sgs_sha/features/library/domain/library_filter.dart';
 
-// ── Sort Order 
-enum LibrarySortOrder {
-  none,    
-  nameAZ,  
-  nameZA;  
+export 'package:sgs_sha/features/library/domain/library_filter.dart';
 
-  String get label {
-    switch (this) {
-      case LibrarySortOrder.none:   return 'None (Default)';
-      case LibrarySortOrder.nameAZ: return 'Name A → Z';
-      case LibrarySortOrder.nameZA: return 'Name Z → A';
-    }
-  }
-}
-
-// ── Filter State 
-class LibraryFilterState {
-  final Set<String> categories;
-  final bool hasRangeOnly;
-  final LibrarySortOrder sortOrder;
-
-  const LibraryFilterState({
-    this.categories = const {},
-    this.hasRangeOnly = false,
-    this.sortOrder = LibrarySortOrder.none,
-  });
-
-  bool get isActive =>
-      categories.isNotEmpty ||
-      hasRangeOnly ||
-      sortOrder != LibrarySortOrder.none;
-
-  LibraryFilterState copyWith({
-    Set<String>? categories,
-    bool? hasRangeOnly,
-    LibrarySortOrder? sortOrder,
-  }) {
-    return LibraryFilterState(
-      categories: categories ?? this.categories,
-      hasRangeOnly: hasRangeOnly ?? this.hasRangeOnly,
-      sortOrder: sortOrder ?? this.sortOrder,
-    );
-  }
-
-  List<LibraryDTO> apply(List<LibraryDTO> all) {
-    List<LibraryDTO> result = all;
-
-    if (categories.isNotEmpty) {
-      result = result.where((c) => categories.contains(c.categoryEn)).toList();
-    }
-    if (hasRangeOnly) {
-      result = result.where((c) => c.range != null).toList();
-    }
-
-    switch (sortOrder) {
-      case LibrarySortOrder.none:
-        break;
-      case LibrarySortOrder.nameAZ:
-        result.sort((a, b) => a.nameEn.compareTo(b.nameEn));
-      case LibrarySortOrder.nameZA:
-        result.sort((a, b) => b.nameEn.compareTo(a.nameEn));
-    }
-
-    return result;
-  }
-}
-
-// ── Bottom Sheet 
 class LibraryFilterSheet extends StatefulWidget {
   final LibraryFilterState initialState;
   final void Function(LibraryFilterState) onChanged;

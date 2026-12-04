@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/services/pin_service.dart';
 import '../../core/widgets/inline_suit_text.dart';
@@ -14,10 +15,16 @@ import 'web_navigation.dart';
 import 'web_style.dart';
 
 class WebReader extends StatefulWidget {
-  const WebReader({super.key, required this.location, this.onBack});
+  const WebReader({
+    super.key,
+    required this.location,
+    this.onBack,
+    this.onSkill,
+  });
 
   final WebLocation location;
   final VoidCallback? onBack;
+  final ValueChanged<int>? onSkill;
 
   @override
   State<WebReader> createState() => _WebReaderState();
@@ -161,7 +168,58 @@ class _WebReaderState extends State<WebReader> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (image != null) ...[
-          SizedBox(width: 76, height: 98, child: WebArtwork(image)),
+          Builder(
+            builder: (context) {
+              final view = MediaQuery.sizeOf(context).width;
+              final width = view < 550
+                  ? 104.0
+                  : view < 1300
+                  ? 139.0
+                  : 158.0;
+              return SizedBox(
+                width: width,
+                height: width * 880 / 630,
+                child: Tooltip(
+                  message: 'View full artwork',
+                  child: Material(
+                    clipBehavior: Clip.antiAlias,
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (context) =>
+                            _ArtworkViewer(path: image, title: _text(en, cn)),
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          WebArtwork(image, alignment: Alignment.center),
+                          Positioned(
+                            right: 6,
+                            bottom: 6,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.black87,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.all(6),
+                                child: Icon(
+                                  Icons.open_in_full,
+                                  size: 15,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
           const SizedBox(width: 14),
         ],
         Expanded(
@@ -232,9 +290,22 @@ class _WebReaderState extends State<WebReader> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            _text(skill.nameEn, skill.nameCn),
-            style: theme.textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _text(skill.nameEn, skill.nameCn),
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              if (!highlighted && widget.onSkill != null)
+                IconButton(
+                  tooltip: 'Open ${_text(skill.nameEn, skill.nameCn)}',
+                  onPressed: () => widget.onSkill!(index),
+                  icon: const Icon(Icons.link, size: 18),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
           ),
           if (details.isNotEmpty)
             Text(details, style: theme.textTheme.labelMedium),
@@ -357,5 +428,123 @@ class _PinButtonState extends State<_PinButton> {
     tooltip: _pinned == true ? 'Unpin' : 'Pin to Home',
     onPressed: _saving || _pinned == null ? null : _toggle,
     icon: Icon(_pinned == true ? Icons.push_pin : Icons.push_pin_outlined),
+  );
+}
+
+class _ArtworkViewer extends StatefulWidget {
+  const _ArtworkViewer({required this.path, required this.title});
+  final String path;
+  final String title;
+
+  @override
+  State<_ArtworkViewer> createState() => _ArtworkViewerState();
+}
+
+class _ArtworkViewerState extends State<_ArtworkViewer> {
+  final _transform = TransformationController();
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
+  void _zoom(double factor, Size viewport) {
+    final current = _transform.value;
+    final scale = current.getMaxScaleOnAxis();
+    final target = (scale * factor).clamp(1.0, 4.0);
+    final center = viewport.center(Offset.zero);
+    final imagePoint = _transform.toScene(center);
+    _transform.value = target == 1 ? Matrix4.identity() : Matrix4.identity()
+      ..setEntry(0, 0, target)
+      ..setEntry(1, 1, target)
+      ..setEntry(0, 3, center.dx - target * imagePoint.dx)
+      ..setEntry(1, 3, center.dy - target * imagePoint.dy);
+  }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () =>
+          Navigator.of(context).pop(),
+    },
+    child: Dialog(
+      insetPadding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: 810,
+        height: 860,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const toolbar = 56.0;
+            final viewport = Size(
+              constraints.maxWidth,
+              (constraints.maxHeight - toolbar).clamp(0, double.infinity),
+            );
+            return Column(
+              children: [
+                SizedBox(
+                  height: toolbar,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 16, right: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.title,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => _zoom(.8, viewport),
+                          tooltip: 'Zoom out',
+                          icon: const Icon(Icons.zoom_out),
+                        ),
+                        IconButton(
+                          onPressed: () =>
+                              _transform.value = Matrix4.identity(),
+                          tooltip: 'Reset zoom',
+                          icon: const Icon(Icons.fit_screen),
+                        ),
+                        IconButton(
+                          onPressed: () => _zoom(1.25, viewport),
+                          tooltip: 'Zoom in',
+                          icon: const Icon(Icons.zoom_in),
+                        ),
+                        IconButton(
+                          autofocus: true,
+                          onPressed: () => Navigator.of(context).pop(),
+                          tooltip: 'Close artwork',
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ColoredBox(
+                    color: Colors.black87,
+                    child: InteractiveViewer(
+                      maxScale: 4,
+                      trackpadScrollCausesScale: true,
+                      transformationController: _transform,
+                      child: SizedBox.expand(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: WebArtwork(
+                            widget.path,
+                            alignment: Alignment.center,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
   );
 }
