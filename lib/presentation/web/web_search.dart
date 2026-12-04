@@ -175,6 +175,7 @@ class WebLookup extends StatefulWidget {
     required this.selectedId,
     required this.selectedCategory,
     required this.selectedSkill,
+    required this.toolbarActions,
     this.reader,
   });
 
@@ -185,6 +186,7 @@ class WebLookup extends StatefulWidget {
   final String? selectedId;
   final SearchCategory? selectedCategory;
   final int? selectedSkill;
+  final List<Widget> toolbarActions;
   final Widget? reader;
 
   @override
@@ -354,7 +356,7 @@ class _WebLookupState extends State<WebLookup> {
       final theme = Theme.of(context);
       final query = _search.field.text.trim();
       final rowExtent =
-          110.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
+          92.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
       _search.resultExtent = rowExtent;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -371,6 +373,7 @@ class _WebLookupState extends State<WebLookup> {
                     autofocus: false,
                   ),
                 ),
+                if (widget.reader == null) ...widget.toolbarActions,
                 IconButton(
                   tooltip: context.tr(phone ? 'Cancel' : 'Close search'),
                   onPressed: widget.onClose,
@@ -380,29 +383,28 @@ class _WebLookupState extends State<WebLookup> {
             ),
           ),
           if (query.isNotEmpty)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-              child: Row(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 2,
                 children: [
                   for (final category in [null, ...SearchCategory.values])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        showCheckmark: false,
-                        label: Text(
-                          '${context.tr(category?.label ?? 'All')} ${_search.count(category)}',
-                        ),
-                        selected: category == null
-                            ? _search.scope.isEmpty
-                            : _search.scope.contains(category),
-                        onSelected: (_) {
-                          _search.scope.clear();
-                          if (category != null) _search.scope.add(category);
-                          _search.update();
-                          _search.focus.requestFocus();
-                        },
+                    ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      showCheckmark: false,
+                      label: Text(
+                        '${context.tr(category?.label ?? 'All')} ${_search.count(category)}',
                       ),
+                      selected: category == null
+                          ? _search.scope.isEmpty
+                          : _search.scope.contains(category),
+                      onSelected: (_) {
+                        _search.scope.clear();
+                        if (category != null) _search.scope.add(category);
+                        _search.update();
+                        _search.focus.requestFocus();
+                      },
                     ),
                 ],
               ),
@@ -561,7 +563,9 @@ class _WebLookupState extends State<WebLookup> {
       ?player,
       context.tr(entry.category.label),
       if (edition.isNotEmpty)
-        entry.category == SearchCategory.rules ? context.tr(edition) : edition,
+        entry.category == SearchCategory.rules
+            ? context.chapterName(edition)
+            : edition,
       if (entry.category == SearchCategory.skills ||
           entry.category == SearchCategory.generals)
         entry.id

@@ -23,6 +23,7 @@ class WebLocation {
     this.id,
     this.skillIndex,
     this.from,
+    this.joinRoom = false,
   });
 
   final WebSection section;
@@ -30,6 +31,7 @@ class WebLocation {
   final String? id;
   final int? skillIndex;
   final Uri? from;
+  final bool joinRoom;
 
   Uri get uri => Uri(
     pathSegments: [
@@ -38,11 +40,12 @@ class WebLocation {
       if (category != null) category!.name,
       ?id,
     ],
-    queryParameters: skillIndex == null && from == null
+    queryParameters: skillIndex == null && from == null && !joinRoom
         ? null
         : {
             if (skillIndex != null) 'skill': '$skillIndex',
             if (from != null) 'from': from.toString(),
+            if (joinRoom) 'join': '1',
           },
   );
 
@@ -65,6 +68,8 @@ class WebLocation {
               source.pathSegments.firstOrNull != 'search'
           ? source
           : null,
+      joinRoom:
+          section == WebSection.room && uri.queryParameters['join'] == '1',
       category: category,
       id: category == null ? null : segments[2],
       skillIndex: int.tryParse(uri.queryParameters['skill'] ?? ''),
@@ -272,12 +277,16 @@ class WebFrame extends StatelessWidget {
                                     constraints: const BoxConstraints(
                                       maxWidth: 720,
                                     ),
-                                    child: _SearchButton(
-                                      narrow: narrow,
-                                      onPressed:
-                                          searchAction ??
-                                          () => onNavigate(WebSection.search),
-                                    ),
+                                    child: !narrow && section == WebSection.home
+                                        ? const SizedBox.shrink()
+                                        : WebSearchButton(
+                                            narrow: narrow,
+                                            onPressed:
+                                                searchAction ??
+                                                () => onNavigate(
+                                                  WebSection.search,
+                                                ),
+                                          ),
                                   ),
                                 ),
                               ),
@@ -294,22 +303,8 @@ class WebFrame extends StatelessWidget {
                                     child: const Icon(Icons.groups_outlined),
                                   ),
                                 ),
-                              TextButton(
-                                onPressed: onLanguage,
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(44, 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                  ),
-                                ),
-                                child: Text(
-                                  context.chinese ? '中文' : 'EN',
-                                  semanticsLabel: context.chinese
-                                      ? '切换到英文'
-                                      : 'Switch to Chinese',
-                                ),
-                              ),
-                              _Appearance(mode: mode, onTheme: onTheme),
+                              WebLanguageToggle(onPressed: onLanguage),
+                              WebAppearance(mode: mode, onTheme: onTheme),
                             ],
                           ),
                         ),
@@ -347,8 +342,12 @@ class _BrandMark extends StatelessWidget {
   );
 }
 
-class _SearchButton extends StatelessWidget {
-  const _SearchButton({required this.onPressed, required this.narrow});
+class WebSearchButton extends StatelessWidget {
+  const WebSearchButton({
+    super.key,
+    required this.onPressed,
+    required this.narrow,
+  });
 
   final VoidCallback onPressed;
   final bool narrow;
@@ -398,8 +397,27 @@ class _SearchButton extends StatelessWidget {
   }
 }
 
-class _Appearance extends StatelessWidget {
-  const _Appearance({required this.mode, required this.onTheme});
+class WebLanguageToggle extends StatelessWidget {
+  const WebLanguageToggle({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      foregroundColor: Theme.of(context).colorScheme.onSurface,
+      minimumSize: const Size(44, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+    ),
+    child: Text(
+      context.chinese ? '中文' : 'EN',
+      semanticsLabel: context.chinese ? '切换到英文' : 'Switch to Chinese',
+    ),
+  );
+}
+
+class WebAppearance extends StatelessWidget {
+  const WebAppearance({super.key, required this.mode, required this.onTheme});
   final ThemeMode mode;
   final ValueChanged<ThemeMode> onTheme;
 

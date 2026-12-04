@@ -24,12 +24,14 @@ class WebReader extends StatefulWidget {
     this.onBack,
     this.onSkill,
     this.onRuleIndex,
+    this.toolbarActions = const [],
   });
 
   final WebLocation location;
   final VoidCallback? onBack;
   final ValueChanged<int>? onSkill;
   final void Function(CodexEntryDTO, bool)? onRuleIndex;
+  final List<Widget> toolbarActions;
 
   @override
   State<WebReader> createState() => _WebReaderState();
@@ -90,6 +92,7 @@ class _WebReaderState extends State<WebReader> {
                         label: const WebLabel('Back'),
                       ),
                     const Spacer(),
+                    ...widget.toolbarActions,
                     if (entry is GeneralCard || entry is LibraryDTO)
                       _PinButton(
                         id: widget.location.id!,
@@ -182,6 +185,8 @@ class _WebReaderState extends State<WebReader> {
       padding: const EdgeInsets.only(top: 25, bottom: 13),
       child: Semantics(
         header: true,
+        label: value,
+        excludeSemantics: true,
         child: Text(value, style: theme.textTheme.titleLarge),
       ),
     );
@@ -383,6 +388,8 @@ class _WebReaderState extends State<WebReader> {
                     if (id != null) const SizedBox(height: 6),
                     Semantics(
                       header: true,
+                      label: _text(en, cn),
+                      excludeSemantics: true,
                       child: Text(
                         _text(en, cn),
                         style:
@@ -518,6 +525,8 @@ class _WebReaderState extends State<WebReader> {
                   children: [
                     Semantics(
                       header: true,
+                      label: _text(skill.nameEn, skill.nameCn),
+                      excludeSemantics: true,
                       child: Text(
                         _text(skill.nameEn, skill.nameCn),
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -612,7 +621,7 @@ class _WebReaderState extends State<WebReader> {
           children: [
             TextButton(
               onPressed: () => widget.onRuleIndex!(entry, true),
-              child: Text(context.tr(entry.chapter)),
+              child: Text(context.chapterName(entry.chapter)),
             ),
             const Icon(Icons.chevron_right, size: 15),
             TextButton(

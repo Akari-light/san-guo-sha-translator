@@ -279,6 +279,7 @@ class _WorkspaceState extends State<_Workspace> {
               selectedId: _location.id,
               selectedCategory: _location.category,
               selectedSkill: _location.skillIndex,
+              toolbarActions: _preferences,
               reader: _location.id != null && _location.category != null
                   ? _reader(_location, _backToResults)
                   : null,
@@ -288,10 +289,18 @@ class _WorkspaceState extends State<_Workspace> {
     );
   }
 
+  List<Widget> get _preferences => [
+    WebLanguageToggle(onPressed: widget.onLanguage),
+    WebAppearance(mode: widget.mode, onTheme: widget.onTheme),
+  ];
+
   Widget _reader(WebLocation location, VoidCallback back) => WebReader(
     key: ValueKey((location.section, location.category, location.id)),
     location: location,
     onBack: back,
+    toolbarActions: location.section == WebSection.search
+        ? _preferences
+        : const [],
     onRuleIndex: (rule, chapterOnly) {
       _codexJump.value = (rule: rule, chapterOnly: chapterOnly);
       _navigate(WebSection.codex);
@@ -400,6 +409,9 @@ class _WorkspaceState extends State<_Workspace> {
         onGenerals: () => _navigate(WebSection.generals),
         onLibrary: () => _navigate(WebSection.library),
         onRoom: () => _navigate(WebSection.room),
+        onJoin: () =>
+            widget.navigate(const WebLocation(WebSection.room, joinRoom: true)),
+        onSearch: _focusSearch,
         onInPlay: (id) => _entry(WebSection.room, SearchCategory.generals, id),
       ),
       WebSection.generals => WebCatalog(
@@ -422,6 +434,7 @@ class _WorkspaceState extends State<_Workspace> {
       WebSection.room => WebRoom(
         controller: widget.room,
         invite: widget.invite,
+        joinRoom: _baseLocation.joinRoom,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.generals, id),
       ),

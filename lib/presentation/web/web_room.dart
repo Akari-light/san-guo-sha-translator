@@ -17,12 +17,14 @@ class WebRoom extends StatefulWidget {
     required this.controller,
     required this.invite,
     required this.selectedId,
+    required this.joinRoom,
     required this.onOpen,
   });
 
   final GameSessionController? controller;
   final String? invite;
   final String? selectedId;
+  final bool joinRoom;
   final ValueChanged<String> onOpen;
 
   @override
@@ -33,7 +35,15 @@ class _WebRoomState extends State<WebRoom> {
   final _name = TextEditingController();
   late final _invite = TextEditingController(text: widget.invite ?? '');
   late final _generals = GeneralLoader().getGenerals();
-  bool _showJoin = false;
+  late bool _showJoin = widget.joinRoom;
+
+  @override
+  void didUpdateWidget(WebRoom oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.joinRoom != oldWidget.joinRoom) {
+      _showJoin = widget.joinRoom;
+    }
+  }
 
   @override
   void dispose() {

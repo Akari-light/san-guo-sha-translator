@@ -10,6 +10,10 @@ extension WebLanguage on BuildContext {
       ? chineseName
       : english;
 
+  String chapterName(String chapter) => tr(
+    chapter.isEmpty ? chapter : chapter[0].toUpperCase() + chapter.substring(1),
+  );
+
   String results(int count) => chinese ? '$count 条结果' : '$count results';
   String roomCode(String code) => chinese ? '房间 $code' : 'Room $code';
   String playerCount(int count) =>
@@ -120,9 +124,27 @@ const _chinese = {
   'Could not load the room’s generals.': '无法加载房间内的武将。',
   'No generals selected yet.': '尚未选择武将。',
   'In play': '登场武将',
+  'Current session': '当前牌局',
+  'Open room': '打开房间',
+  'No active room': '暂无进行中的房间',
   'Browse generals': '浏览武将',
   'Browse cards': '浏览卡牌',
   'Retry': '重试',
+  'Reconnecting to the online room…': '正在重新连接线上房间…',
+  'Open an invite from the configured SHA website.': '请打开此 SHA 网站的邀请链接。',
+  'Leave the current room before starting another.': '请先退出当前房间。',
+  'Enter a display name of 1 to 40 characters.': '请输入 1 至 40 个字符的显示名称。',
+  'The online room service is currently unavailable.': '线上房间服务暂不可用。',
+  'The online room service returned invalid data.': '线上房间服务返回了无效数据。',
+  'Join a room first.': '请先加入房间。',
+  'This room has expired or does not exist.': '房间已过期或不存在。',
+  'This room has expired.': '房间已过期。',
+  'This room already has ten players.': '此房间已有十位玩家。',
+  'Your seat is no longer in this room.': '您已不在此房间内。',
+  'Invalid selection.': '所选武将无效。',
+  'Open the invite from the SHA website that created it.':
+      '请通过创建房间的 SHA 网站打开邀请。',
+  'Use an online invite link to join in the browser.': '请使用线上邀请链接加入房间。',
   'Rooms are unavailable on this server.': '此服务器暂不支持房间。',
   'Join a room': '加入房间',
   'Play together': '创建线上房间',

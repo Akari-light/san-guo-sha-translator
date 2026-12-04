@@ -156,7 +156,7 @@ class _WebCatalogState extends State<WebCatalog> {
         isScrollControlled: true,
         useSafeArea: true,
         constraints: BoxConstraints(maxHeight: viewport.height * .8),
-        builder: panel,
+        builder: (context) => SafeArea(top: false, child: panel(context)),
       );
     } else {
       final anchor =
@@ -530,7 +530,8 @@ class _WebCatalogState extends State<WebCatalog> {
     );
     final inset = (width - cell * columns - gap * (columns - 1)) / 2;
     final artworkHeight = cell * 880 / 630;
-    final extent = artworkHeight + (_generals ? 112 : 80);
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final extent = artworkHeight + (_generals ? 112 : 80) * scale.clamp(1, 3);
     _adjustScroll(
       columns: columns,
       stride: extent + gap,
@@ -777,7 +778,8 @@ class _GalleryTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
+              AspectRatio(
+                aspectRatio: 630 / 880,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
