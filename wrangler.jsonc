@@ -1,0 +1,14 @@
+{
+  "name": "sha-reference",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./build/web",
+    "not_found_handling": "single-page-application"
+  },
+  "env": {
+    "branch-preview": { "name": "sha-reference-branch-preview" },
+    "qa": { "name": "sha-reference-qa" },
+    "production": { "name": "sha-reference" }
+  }
+}

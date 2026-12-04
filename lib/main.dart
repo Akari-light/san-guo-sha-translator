@@ -23,6 +23,9 @@ import 'features/codex/presentation/screens/codex_entry_screen.dart'; // LangTog
 import 'features/game_session/data/repositories/platform_room_repository.dart';
 import 'features/game_session/presentation/screens/game_session_shell_screen.dart';
 
+const _buildRevision = String.fromEnvironment('SHA_BUILD_REVISION');
+const _releaseChannel = String.fromEnvironment('SHA_CHANNEL');
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -651,6 +654,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     },
                   ),
 
+                  if (kIsWeb && _buildRevision.isNotEmpty && _releaseChannel != 'production')
+                    IconButton(
+                      tooltip: 'Build information',
+                      icon: const Icon(Icons.info_outline),
+                      onPressed: () => showAboutDialog(
+                        context: context,
+                        applicationName: 'SHA',
+                        applicationVersion: '$_releaseChannel • $_buildRevision',
+                      ),
+                    ),
                   PopupMenuButton<ThemeMode>(
                     icon: Icon(_getThemeIcon(widget.currentMode)),
                     onSelected: (mode) => widget.onThemeChanged(mode),

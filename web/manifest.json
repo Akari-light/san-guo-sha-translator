@@ -1,12 +1,11 @@
 {
-    "name": "sgs_sha",
-    "short_name": "sgs_sha",
+    "name": "SHA | San Guo Sha Reference",
+    "short_name": "SHA",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "description": "Bilingual card, general, and rules reference for San Guo Sha.",
     "prefer_related_applications": false,
     "icons": [
         {

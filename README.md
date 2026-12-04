@@ -23,3 +23,15 @@ If you are using the Flutter build:
 
 ---
 *Disclaimer: This is a fan-made tool and is not affiliated with the official creators of San Guo Sha.*
+
+## Web preview and release
+
+Build the reference app with Flutter 3.41.6 using `flutter build web --release`.
+The web workflow publishes the feature branch to the branch preview and `main`
+to QA. The build information button shows the content revision on preview builds.
+
+Configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in GitHub Actions.
+Enable the account’s `workers.dev` subdomain in Cloudflare. Use a token scoped to
+Workers deployments in that account. To promote or roll back, dispatch **SHA
+web** with the full SHA of a tested commit on `main`. The workflow builds that
+revision and deploys it to the production Worker.
