@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/services/home_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../features/game_session/application/game_session_controller.dart';
 import '../../features/game_session/domain/models/game_session_room.dart';
 import '../../features/generals/data/models/general_card.dart';
@@ -45,6 +46,7 @@ class _WebHomeState extends State<WebHome> {
   late final StreamSubscription<void> _recentChanged;
   late Future<PinnedCards> _pins;
   late Future<RecentlyViewed> _recent;
+  final _historyScroll = ScrollController();
 
   @override
   void initState() {
@@ -61,6 +63,7 @@ class _WebHomeState extends State<WebHome> {
 
   @override
   void dispose() {
+    _historyScroll.dispose();
     _pinsChanged.cancel();
     _recentChanged.cancel();
     super.dispose();
@@ -88,11 +91,27 @@ class _WebHomeState extends State<WebHome> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    context.tr('San Guo Sha'),
-                    style: phone
-                        ? theme.textTheme.headlineSmall
-                        : theme.textTheme.displaySmall,
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.asset(
+                          'assets/images/logo.png',
+                          width: phone ? 52 : 72,
+                          height: phone ? 52 : 72,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 17),
+                      Expanded(
+                        child: Text(
+                          context.tr('San Guo Sha'),
+                          style: phone
+                              ? theme.textTheme.headlineSmall
+                              : theme.textTheme.displaySmall,
+                        ),
+                      ),
+                    ],
                   ),
                   if (!phone) ...[
                     const SizedBox(height: 16),
@@ -336,24 +355,87 @@ class _WebHomeState extends State<WebHome> {
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Text(context.tr(empty)),
         )
-      else
+      else if (title == 'Pinned')
         LayoutBuilder(
           builder: (context, size) {
-            final columns = size.maxWidth >= 540 ? 2 : 1;
+            final width = size.maxWidth < 400 ? 132.0 : 155.0;
             return Wrap(
               spacing: 12,
+              runSpacing: 12,
               children: [
                 for (final card in cards)
-                  SizedBox(
-                    width: (size.maxWidth - (columns - 1) * 12) / columns,
-                    child: _row(card),
-                  ),
+                  SizedBox(width: width, child: _collectionCard(card)),
               ],
             );
           },
+        )
+      else
+        SizedBox(
+          height: 204,
+          child: Scrollbar(
+            thumbVisibility: true,
+            controller: _historyScroll,
+            child: ListView.separated(
+              controller: _historyScroll,
+              scrollDirection: Axis.horizontal,
+              itemCount: cards.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) => SizedBox(
+                width: 100,
+                child: _collectionCard(cards[index], compact: true),
+              ),
+            ),
+          ),
         ),
     ],
   );
+
+  Widget _collectionCard(RecentlyViewedCard card, {bool compact = false}) {
+    final theme = Theme.of(context);
+    final accent = card.general != null
+        ? AppTheme.factionColor(card.general!.faction)
+        : AppTheme.categoryColor(
+            card.libraryCard!.categoryEn,
+            theme.brightness == Brightness.dark,
+          );
+    return Material(
+      color: Color.alphaBlend(
+        accent.withValues(alpha: .12),
+        theme.colorScheme.surface,
+      ),
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: accent.withValues(alpha: .55)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => widget.onEntry(
+          card.isGeneral ? SearchCategory.generals : SearchCategory.cards,
+          card.id,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 630 / 880,
+              child: WebArtwork(card.imagePath, fit: BoxFit.contain),
+            ),
+            Padding(
+              padding: EdgeInsets.all(compact ? 6 : 10),
+              child: Text(
+                context.name(card.nameEn, card.nameCn),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: compact
+                    ? theme.textTheme.labelMedium
+                    : theme.textTheme.titleSmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _row(RecentlyViewedCard card, {String? player}) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
