@@ -765,10 +765,12 @@ class _GalleryTile extends StatelessWidget {
       label: caption ? null : name,
       selected: selected,
       child: Material(
-        color: selected ? colors.primaryContainer : colors.surface,
+        color: selected
+            ? colors.primaryContainer
+            : Color.alphaBlend(accent.withValues(alpha: .12), colors.surface),
         shape: RoundedRectangleBorder(
           side: BorderSide(
-            color: selected ? colors.primary : colors.outlineVariant,
+            color: selected ? colors.primary : accent.withValues(alpha: .65),
           ),
           borderRadius: BorderRadius.circular(14),
         ),
@@ -828,7 +830,7 @@ class _GalleryTile extends StatelessWidget {
                               vertical: 2,
                             ),
                             child: Text(
-                              item.id,
+                              item.detail ?? '',
                               style: theme.textTheme.labelSmall,
                             ),
                           ),
@@ -836,20 +838,16 @@ class _GalleryTile extends StatelessWidget {
                       ),
                     Row(
                       children: [
-                        Icon(Icons.circle, color: accent, size: 7),
-                        const SizedBox(width: 5),
                         Expanded(
                           child: Text(
-                            [
-                              context.tr(item.group),
-                              if (item.detail?.isNotEmpty ?? false)
-                                context.tr(item.detail!),
-                            ].join(' · '),
+                            context.tr(item.group),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelSmall,
                           ),
                         ),
+                        if (general)
+                          Text(item.id, style: theme.textTheme.labelSmall),
                       ],
                     ),
                   ],
