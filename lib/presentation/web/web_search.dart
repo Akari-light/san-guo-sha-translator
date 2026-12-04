@@ -77,10 +77,20 @@ class WebSearchController extends ChangeNotifier {
 }
 
 class WebSearchField extends StatelessWidget {
-  const WebSearchField({super.key, required this.search, required this.onOpen});
+  const WebSearchField({
+    super.key,
+    required this.search,
+    required this.onOpen,
+    this.hint = 'Search references',
+    this.autofocus = true,
+    this.onQueryChanged,
+  });
 
   final WebSearchController search;
   final ValueChanged<SearchEntry> onOpen;
+  final String hint;
+  final bool autofocus;
+  final VoidCallback? onQueryChanged;
 
   @override
   Widget build(BuildContext context) => Focus(
@@ -105,9 +115,9 @@ class WebSearchField extends StatelessWidget {
       builder: (context, child) => TextField(
         controller: search.field,
         focusNode: search.focus,
-        autofocus: true,
+        autofocus: autofocus,
         decoration: InputDecoration(
-          hintText: 'Search references',
+          hintText: hint,
           prefixIcon: const Icon(Icons.search),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
@@ -123,7 +133,10 @@ class WebSearchField extends StatelessWidget {
                   icon: const Icon(Icons.clear),
                 ),
         ),
-        onChanged: (_) => search.update(),
+        onChanged: (_) {
+          search.update();
+          onQueryChanged?.call();
+        },
         onEditingComplete: () {},
         onSubmitted: (_) => search.choose(onOpen),
       ),

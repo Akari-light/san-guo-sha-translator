@@ -8,6 +8,7 @@ import '../../features/game_session/application/game_session_controller.dart';
 import '../../features/game_session/domain/contracts/game_session_repository.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import 'web_catalog.dart';
+import 'web_codex.dart';
 import 'web_home.dart';
 import 'web_navigation.dart';
 import 'web_reader.dart';

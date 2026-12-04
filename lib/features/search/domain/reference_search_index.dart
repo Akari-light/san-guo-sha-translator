@@ -27,7 +27,13 @@ class SearchEntry {
   }) : _names = [
          _normalize(english),
          _normalize(chinese),
-         _normalize(PinyinHelper.getPinyin(chinese, separator: ' ', format: PinyinFormat.WITHOUT_TONE)),
+         _normalize(
+           PinyinHelper.getPinyin(
+             chinese,
+             separator: ' ',
+             format: PinyinFormat.WITHOUT_TONE,
+           ),
+         ),
        ],
        _id = _normalize(id),
        _keywords = _normalize('$keywords $definition $original');
@@ -46,7 +52,8 @@ class SearchEntry {
   final String _keywords;
 }
 
-String _normalize(String value) => value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+String _normalize(String value) =>
+    value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
 class ReferenceSearchIndex {
   const ReferenceSearchIndex(this.entries);
@@ -64,12 +71,15 @@ class ReferenceSearchIndex {
       final int score;
       if (entry._id == query && entry.category != SearchCategory.skills) {
         score = 600;
+      } else if (entry.category == SearchCategory.rules &&
+          entry.detail == query) {
+        score = 550;
       } else if (names.any((name) => name == query)) {
         score = 500;
       } else if (names.any((name) => name.startsWith(query))) {
         score = 400;
       } else if (names.any((name) => name.contains(query)) ||
-                 entry._names.last.replaceAll(' ', '').contains(compact)) {
+          entry._names.last.replaceAll(' ', '').contains(compact)) {
         score = 300;
       } else if (entry._id.contains(query) || entry._keywords.contains(query)) {
         score = 200;
@@ -83,7 +93,9 @@ class ReferenceSearchIndex {
     }
     hits.sort((a, b) {
       final byScore = b.score.compareTo(a.score);
-      return byScore != 0 ? byScore : a.entry.english.compareTo(b.entry.english);
+      return byScore != 0
+          ? byScore
+          : a.entry.english.compareTo(b.entry.english);
     });
     return hits.map((hit) => hit.entry).toList(growable: false);
   }

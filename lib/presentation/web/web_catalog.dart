@@ -3,8 +3,6 @@ import 'package:flutter/rendering.dart' show SliverConstraints;
 
 import '../../core/models/expansion.dart';
 import '../../core/theme/app_theme.dart';
-import '../../features/codex/data/models/codex_entry_dto.dart';
-import '../../features/codex/data/repository/codex_loader.dart';
 import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/generals/domain/general_filter.dart';
@@ -22,6 +20,9 @@ typedef _GalleryItem = ({
   String group,
   String? detail,
 });
+
+typedef _GridGeometry = ({int columns, double stride, double start});
+typedef _GalleryPosition = ({_GridGeometry geometry, double offset});
 
 enum _Sort { defaultOrder, name, cardId, power }
 
@@ -51,9 +52,9 @@ class _WebCatalogState extends State<WebCatalog> {
   final _subtypes = <String>{};
   _Sort _sort = _Sort.defaultOrder;
   bool _reversed = false;
-  ({int columns, double stride, double start})? _grid;
-  double? _galleryOffset;
-  double? _restoreOffset;
+  _GridGeometry? _grid;
+  _GalleryPosition? _galleryPosition;
+  _GalleryPosition? _restorePosition;
   String? _revealId;
   bool _adjustScheduled = false;
 
@@ -66,8 +67,8 @@ class _WebCatalogState extends State<WebCatalog> {
   void didUpdateWidget(WebCatalog oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.selectedId == null && oldWidget.selectedId != null) {
-      _restoreOffset = _galleryOffset;
-      _galleryOffset = null;
+      _restorePosition = _galleryPosition;
+      _galleryPosition = null;
     } else if (widget.compact && !oldWidget.compact) {
       _revealId = widget.selectedId;
     }
@@ -80,7 +81,7 @@ class _WebCatalogState extends State<WebCatalog> {
   }
 
   void _change(VoidCallback change) {
-    _galleryOffset = null;
+    _galleryPosition = null;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(change);
   }
@@ -407,7 +408,9 @@ class _WebCatalogState extends State<WebCatalog> {
             accent: _groupColor(item.group),
             selected: widget.selectedId == item.id,
             onTap: () {
-              if (widget.selectedId == null) _galleryOffset = _scroll.offset;
+              if (_grid case final geometry? when widget.selectedId == null) {
+                _galleryPosition = (geometry: geometry, offset: _scroll.offset);
+              }
               widget.onOpen(item.id);
             },
           );
@@ -427,8 +430,11 @@ class _WebCatalogState extends State<WebCatalog> {
     _grid = next;
     if (_adjustScheduled || !_scroll.hasClients) return;
     final offset = _scroll.offset;
-    double? target = _restoreOffset;
-    _restoreOffset = null;
+    final restore = _restorePosition;
+    double? target = restore == null
+        ? null
+        : _offsetForGrid(restore.offset, restore.geometry, next);
+    _restorePosition = null;
     if (_revealId case final String id when target == null) {
       final index = items.indexWhere((item) => item.id == id);
       if (index >= 0 && offset >= start) {
@@ -440,9 +446,7 @@ class _WebCatalogState extends State<WebCatalog> {
         previous != null &&
         previous != next &&
         offset > previous.start) {
-      final gridOffset = (offset - previous.start) / previous.stride;
-      final firstItem = gridOffset.floor() * previous.columns;
-      target = start + (firstItem ~/ columns + (gridOffset % 1)) * stride;
+      target = _offsetForGrid(offset, previous, next);
     }
     if (target == null) return;
     final destination = target;
@@ -455,6 +459,17 @@ class _WebCatalogState extends State<WebCatalog> {
         );
       }
     });
+  }
+
+  double _offsetForGrid(
+    double offset,
+    _GridGeometry previous,
+    _GridGeometry next,
+  ) {
+    if (offset <= previous.start) return offset.clamp(0.0, next.start);
+    final row = (offset - previous.start) / previous.stride;
+    final firstItem = row.floor() * previous.columns;
+    return next.start + (firstItem ~/ next.columns + (row % 1)) * next.stride;
   }
 }
 
@@ -666,103 +681,4 @@ class _GalleryTile extends StatelessWidget {
       ),
     );
   }
-}
-
-class WebCodex extends StatefulWidget {
-  const WebCodex({super.key, required this.selectedId, required this.onOpen});
-
-  final String? selectedId;
-  final ValueChanged<String> onOpen;
-
-  @override
-  State<WebCodex> createState() => _WebCodexState();
-}
-
-class _WebCodexState extends State<WebCodex> {
-  late Future<List<CodexEntryDTO>> _rules = CodexLoader.instance.getAll();
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const WebPaneTitle('Codex', subtitle: 'Rules by chapter'),
-      const Divider(height: 1),
-      Expanded(
-        child: FutureBuilder(
-          future: _rules,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(
-                child: TextButton(
-                  onPressed: () =>
-                      setState(() => _rules = CodexLoader.instance.getAll()),
-                  child: const Text('Could not load the rules. Retry'),
-                ),
-              );
-            }
-            final rules = snapshot.data ?? [];
-            return Scrollbar(
-              controller: _scroll,
-              child: ListView(
-                controller: _scroll,
-                padding: const EdgeInsets.all(12),
-                children: [
-                  for (final (key, title) in const [
-                    ('setup', 'Setup'),
-                    ('glossary', 'Glossary'),
-                    ('flow', 'Flow'),
-                    ('rules', 'Rules'),
-                  ])
-                    _chapter(
-                      key,
-                      title,
-                      rules.where((rule) => rule.chapter == key).toList(),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    ],
-  );
-
-  Widget _chapter(String key, String title, List<CodexEntryDTO> rules) =>
-      ExpansionTile(
-        key: PageStorageKey('chapter-$key'),
-        title: Text(title),
-        initiallyExpanded:
-            key == 'setup' || rules.any((rule) => rule.id == widget.selectedId),
-        children: [
-          for (final rule in rules)
-            ListTile(
-              dense: true,
-              selected: rule.id == widget.selectedId,
-              leading: SizedBox(
-                width: 51,
-                child: Text(
-                  rule.sectionNum,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ),
-              title: Text(
-                rule.termEn.isEmpty ? rule.sectionTitleEn : rule.termEn,
-              ),
-              subtitle: Text(
-                rule.termCn.isEmpty ? rule.sectionTitleCn : rule.termCn,
-              ),
-              onTap: () => widget.onOpen(rule.id),
-            ),
-        ],
-      );
 }
