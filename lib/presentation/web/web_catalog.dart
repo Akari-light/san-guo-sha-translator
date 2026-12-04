@@ -358,6 +358,7 @@ class WebCatalogState extends State<WebCatalog> {
           const SizedBox(height: 10),
           _FilterRow(
             label: _generals ? 'Faction' : 'Category',
+            wrap: panel,
             children: [
               _chip(
                 'All',
@@ -383,6 +384,7 @@ class WebCatalogState extends State<WebCatalog> {
           if (_generals)
             _FilterRow(
               label: 'Expansion',
+              wrap: panel,
               children: [
                 _chip(
                   'All',
@@ -403,6 +405,7 @@ class WebCatalogState extends State<WebCatalog> {
           if (subtypes.isNotEmpty)
             _FilterRow(
               label: 'Subtype',
+              wrap: panel,
               children: [
                 _chip(
                   'All',
@@ -421,6 +424,7 @@ class WebCatalogState extends State<WebCatalog> {
           const Divider(height: 18),
           _FilterRow(
             label: 'Sort',
+            wrap: panel,
             children: [
               _sortButton('Default', _Sort.defaultOrder),
               _sortButton('Name', _Sort.name),
@@ -604,15 +608,20 @@ class WebCatalogState extends State<WebCatalog> {
 }
 
 class _FilterRow extends StatelessWidget {
-  const _FilterRow({required this.label, required this.children});
+  const _FilterRow({
+    required this.label,
+    required this.children,
+    this.wrap = false,
+  });
   final String label;
   final List<Widget> children;
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, size) {
       final wide = size.maxWidth >= 900;
-      final row = wide
+      final row = wide || wrap
           ? Wrap(spacing: 7, runSpacing: 1, children: children)
           : _ScrollableOptions(children: children);
       final heading = Text(

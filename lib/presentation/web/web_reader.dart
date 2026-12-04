@@ -414,8 +414,6 @@ class _WebReaderState extends State<WebReader> {
                       runSpacing: 3,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        if (accent != null)
-                          Icon(Icons.circle, size: 8, color: accent),
                         for (final item in meta.where(
                           (value) => value.isNotEmpty,
                         ))
@@ -836,14 +834,27 @@ class _WebReaderState extends State<WebReader> {
       _heading(_chinese ? '效果' : 'Effect'),
       const Divider(height: 1),
       const SizedBox(height: 13),
-      for (final effect
-          in _chinese && card.effectCn.isNotEmpty || card.effectEn.isEmpty
-              ? card.effectCn
-              : card.effectEn)
-        _body(effect, references: true),
-      if (_bilingual)
-        for (final effect in _chinese ? card.effectEn : card.effectCn)
-          _body(effect, references: true),
+      for (
+        var i = 0;
+        i <
+            (card.effectEn.length > card.effectCn.length
+                ? card.effectEn.length
+                : card.effectCn.length);
+        i++
+      ) ...[
+        if (i < (_chinese ? card.effectCn : card.effectEn).length)
+          _body((_chinese ? card.effectCn : card.effectEn)[i], references: true)
+        else if (i < (_chinese ? card.effectEn : card.effectCn).length)
+          _body(
+            (_chinese ? card.effectEn : card.effectCn)[i],
+            references: true,
+          ),
+        if (_bilingual && i < card.effectEn.length && i < card.effectCn.length)
+          _body(
+            (_chinese ? card.effectEn : card.effectCn)[i],
+            references: true,
+          ),
+      ],
       ..._faq(card.faq),
     ],
   ];
