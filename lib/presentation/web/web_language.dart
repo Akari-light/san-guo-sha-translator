@@ -91,6 +91,7 @@ const _chinese = {
   'Divine Treasury': '神兵宝物',
   'Time-Delayed Tool': '延时锦囊牌',
   'Non-Time-Delayed Tool': '普通锦囊牌',
+  'Close': '关闭',
   'Back': '返回',
   'Pin to Home': '固定到首页',
   'Unpin': '取消固定',

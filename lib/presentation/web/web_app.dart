@@ -312,7 +312,11 @@ class _WorkspaceState extends State<_Workspace> {
               left: split ? outlineWidth + 1 : 0,
               child: read
                   ? WebReader(
-                      key: ValueKey(_location.uri),
+                      key: ValueKey((
+                        section,
+                        _location.category,
+                        _location.id,
+                      )),
                       location: _location,
                       onBack: () => _navigate(section),
                       onSkill: (index) => _entry(
