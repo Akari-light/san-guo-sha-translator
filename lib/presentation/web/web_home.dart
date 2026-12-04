@@ -336,6 +336,18 @@ class _WebHomeState extends State<WebHome> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
+          if (title == 'Recently viewed' && cards.isNotEmpty) ...[
+            IconButton(
+              tooltip: context.chinese ? '向左滚动' : 'Scroll left',
+              onPressed: () => _scrollHistory(-240),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            IconButton(
+              tooltip: context.chinese ? '向右滚动' : 'Scroll right',
+              onPressed: () => _scrollHistory(240),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
           ?action,
         ],
       ),
@@ -389,6 +401,18 @@ class _WebHomeState extends State<WebHome> {
         ),
     ],
   );
+
+  void _scrollHistory(double delta) {
+    if (!_historyScroll.hasClients) return;
+    _historyScroll.animateTo(
+      (_historyScroll.offset + delta).clamp(
+        0,
+        _historyScroll.position.maxScrollExtent,
+      ),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+    );
+  }
 
   Widget _collectionCard(RecentlyViewedCard card, {bool compact = false}) {
     final theme = Theme.of(context);
