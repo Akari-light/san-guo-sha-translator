@@ -4,11 +4,62 @@
   "workers_dev": true,
   "assets": {
     "directory": "./build/web",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
   },
   "env": {
-    "branch-preview": { "name": "sha-reference-branch-preview" },
-    "qa": { "name": "sha-reference-qa" },
-    "production": { "name": "sha-reference" }
+    "branch-preview": {
+      "name": "sha-reference-branch-preview",
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "ROOMS",
+            "class_name": "OnlineRoom"
+          }
+        ]
+      }
+    },
+    "qa": {
+      "name": "sha-reference-qa",
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "ROOMS",
+            "class_name": "OnlineRoom"
+          }
+        ]
+      }
+    },
+    "production": {
+      "name": "sha-reference",
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "ROOMS",
+            "class_name": "OnlineRoom"
+          }
+        ]
+      }
+    }
+  },
+  "main": "workers/rooms.mjs",
+  "migrations": [
+    {
+      "tag": "room-v1",
+      "new_sqlite_classes": [
+        "OnlineRoom"
+      ]
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "OnlineRoom"
+      }
+    ]
   }
 }

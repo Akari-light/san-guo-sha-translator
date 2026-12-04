@@ -49,6 +49,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify online room service
+        run: node --test workers/rooms.test.mjs
       - name: Build browser bundle
         shell: bash
         run: |
