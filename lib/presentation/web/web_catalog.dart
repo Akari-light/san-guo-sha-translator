@@ -785,55 +785,58 @@ class _GalleryTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (caption)
-                      Text(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          height: 1.22,
-                        ),
-                      ),
-                    if (general)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            border: Border.all(color: colors.outlineVariant),
-                            borderRadius: BorderRadius.circular(4),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (caption)
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            height: 1.22,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 2,
+                        ),
+                      if (general)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: colors.outlineVariant),
+                              borderRadius: BorderRadius.circular(4),
                             ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                item.detail ?? '',
+                                style: theme.textTheme.labelSmall,
+                              ),
+                            ),
+                          ),
+                        ),
+                      const Spacer(),
+                      Row(
+                        children: [
+                          Expanded(
                             child: Text(
-                              item.detail ?? '',
+                              context.tr(item.group),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall,
                             ),
                           ),
-                        ),
+                          if (general)
+                            Text(item.id, style: theme.textTheme.labelSmall),
+                        ],
                       ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            context.tr(item.group),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall,
-                          ),
-                        ),
-                        if (general)
-                          Text(item.id, style: theme.textTheme.labelSmall),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
