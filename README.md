@@ -35,3 +35,10 @@ Enable the account’s `workers.dev` subdomain in Cloudflare. Use a token scoped
 Workers deployments in that account. To promote or roll back, dispatch **SHA
 web** with the full SHA of a tested commit on `main`. The workflow builds that
 revision and deploys it to the production Worker.
+
+### Online and same-Wi-Fi rooms
+
+Web uses its deployment origin for online rooms. For a native build, set
+`--dart-define=SHA_ROOM_ORIGIN=https://<worker>.<account>.workers.dev` to the
+matching production, QA, or branch preview URL. Online is the default when that
+origin is configured. The existing Same Wi-Fi mode is available on native.

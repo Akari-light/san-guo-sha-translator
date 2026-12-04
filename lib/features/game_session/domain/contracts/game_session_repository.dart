@@ -27,3 +27,17 @@ abstract class GameSessionRepository {
   Future<void> suspend();
   Future<void> resume();
 }
+
+enum GameSessionMode {
+  online('Online'),
+  sameWifi('Same Wi-Fi');
+
+  const GameSessionMode(this.label);
+  final String label;
+}
+
+abstract interface class GameSessionModeControl {
+  GameSessionMode get mode;
+  List<GameSessionMode> get modes;
+  Future<void> selectMode(GameSessionMode value);
+}

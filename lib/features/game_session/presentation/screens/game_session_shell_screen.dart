@@ -12,23 +12,25 @@ class GameSessionShellScreen extends StatefulWidget {
     super.key,
     required this.repository,
     this.pendingSelection,
+    this.initialInvite,
+    this.onSearch,
   });
 
   final GameSessionRepository repository;
   final PendingSessionSelection? pendingSelection;
+  final String? initialInvite;
+  final void Function(BuildContext)? onSearch;
 
   @override
   State<GameSessionShellScreen> createState() => _GameSessionShellScreenState();
 }
 
-class _GameSessionShellScreenState extends State<GameSessionShellScreen>
-    with WidgetsBindingObserver {
+class _GameSessionShellScreenState extends State<GameSessionShellScreen> {
   late final GameSessionController _controller;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _controller = GameSessionController(
       repository: widget.repository,
       pendingSelection: widget.pendingSelection,
@@ -37,19 +39,8 @@ class _GameSessionShellScreenState extends State<GameSessionShellScreen>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      _controller.suspend();
-    } else if (state == AppLifecycleState.resumed) {
-      _controller.resume();
-    }
   }
 
   @override
@@ -58,12 +49,12 @@ class _GameSessionShellScreenState extends State<GameSessionShellScreen>
       animation: _controller,
       builder: (context, _) {
         if (_controller.page == GameSessionPage.room && _controller.room != null) {
-          return GameSessionRoomScreen(controller: _controller);
+          return GameSessionRoomScreen(controller: _controller, onSearch: widget.onSearch);
         }
         if (_controller.page == GameSessionPage.scanner) {
           return GameSessionQrScannerScreen(controller: _controller);
         }
-        return GameSessionLauncherScreen(controller: _controller);
+        return GameSessionLauncherScreen(controller: _controller, initialInvite: widget.initialInvite, onSearch: widget.onSearch);
       },
     );
   }

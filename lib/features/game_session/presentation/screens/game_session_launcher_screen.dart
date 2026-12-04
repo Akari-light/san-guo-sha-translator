@@ -1,12 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../domain/contracts/game_session_repository.dart';
 import '../controllers/game_session_controller.dart';
 import '../widgets/game_session_widgets.dart';
 
 class GameSessionLauncherScreen extends StatefulWidget {
-  const GameSessionLauncherScreen({super.key, required this.controller});
+  const GameSessionLauncherScreen({super.key, required this.controller, this.initialInvite, this.onSearch});
 
   final GameSessionController controller;
+  final String? initialInvite;
+  final void Function(BuildContext)? onSearch;
 
   @override
   State<GameSessionLauncherScreen> createState() =>
@@ -15,7 +19,7 @@ class GameSessionLauncherScreen extends StatefulWidget {
 
 class _GameSessionLauncherScreenState extends State<GameSessionLauncherScreen> {
   final _displayNameController = TextEditingController();
-  final _inviteController = TextEditingController();
+  late final _inviteController = TextEditingController(text: widget.initialInvite);
 
   @override
   void dispose() {
@@ -30,7 +34,10 @@ class _GameSessionLauncherScreenState extends State<GameSessionLauncherScreen> {
     final inviteText = _inviteController.text.trim();
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Game Session')),
+      appBar: AppBar(title: const Text('Game Session'), actions: [
+        if (widget.onSearch != null)
+          IconButton(tooltip: 'Search', icon: const Icon(Icons.search), onPressed: () => widget.onSearch!(context)),
+      ]),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 40),
         children: [
@@ -42,7 +49,9 @@ class _GameSessionLauncherScreenState extends State<GameSessionLauncherScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'QR is the fastest join path. Everyone should be on the same Wi-Fi network or personal hotspot. If scanning is unavailable, paste the full room invite instead.',
+            controller.mode == GameSessionMode.online
+                ? 'Create a room or open an invite to play across different networks.'
+                : 'Join the same Wi-Fi or hotspot, then scan the QR code or paste the room invite.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.hintColor,
               height: 1.5,
@@ -104,6 +113,15 @@ class _GameSessionLauncherScreenState extends State<GameSessionLauncherScreen> {
           ],
           if (controller.room == null) ...[
             const SizedBox(height: 18),
+            if (controller.modes.length > 1) ...[
+              SegmentedButton<GameSessionMode>(
+                segments: [for (final mode in controller.modes)
+                  ButtonSegment(value: mode, label: Text(mode.label))],
+                selected: {controller.mode},
+                onSelectionChanged: controller.busy ? null : (modes) => controller.selectMode(modes.single),
+              ),
+              const SizedBox(height: 18),
+            ],
             SessionSurface(
               child: Padding(
                 padding: const EdgeInsets.all(18),
@@ -171,7 +189,7 @@ class _GameSessionLauncherScreenState extends State<GameSessionLauncherScreen> {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
-                        SessionActionButton(
+                        if (!kIsWeb) SessionActionButton(
                           label: 'Scan QR',
                           icon: Icons.qr_code_scanner,
                           onPressed: controller.busy
@@ -198,10 +216,10 @@ class _GameSessionLauncherScreenState extends State<GameSessionLauncherScreen> {
               ),
             ),
           ],
-          if (controller.error != null) ...[
+          if ((controller.error ?? controller.connection.message) case final String message) ...[
             const SizedBox(height: 16),
             Text(
-              controller.error!,
+              message,
               style: TextStyle(
                 color: theme.colorScheme.error,
                 fontWeight: FontWeight.w600,

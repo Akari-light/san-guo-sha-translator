@@ -41,6 +41,17 @@ class GameSessionController extends ChangeNotifier {
   String? get error => _error;
   String get scannerDisplayName => _scannerDisplayName;
 
+  GameSessionModeControl? get _modeControl =>
+      _repository is GameSessionModeControl ? _repository as GameSessionModeControl : null;
+
+  GameSessionMode get mode => _modeControl?.mode ?? GameSessionMode.sameWifi;
+  List<GameSessionMode> get modes => _modeControl?.modes ?? const [GameSessionMode.sameWifi];
+
+  Future<void> selectMode(GameSessionMode mode) async {
+    final control = _modeControl;
+    if (control != null) await _run(() => control.selectMode(mode));
+  }
+
   void showLauncher() {
     _page = GameSessionPage.launcher;
     _notifyIfAlive();

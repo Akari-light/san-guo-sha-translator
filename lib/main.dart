@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,10 +25,23 @@ import 'features/ai/presentation/screens/platform_scanner.dart';
 import 'features/codex/presentation/screens/codex_screen.dart';
 import 'features/codex/presentation/screens/codex_entry_screen.dart'; // LangToggle
 import 'features/game_session/data/repositories/platform_room_repository.dart';
+import 'features/game_session/data/repositories/online_room_repository.dart';
+import 'features/game_session/data/repositories/room_mode_repository.dart';
 import 'features/game_session/presentation/screens/game_session_shell_screen.dart';
 
 const _buildRevision = String.fromEnvironment('SHA_BUILD_REVISION');
 const _releaseChannel = String.fromEnvironment('SHA_CHANNEL');
+const _configuredRoomOrigin = String.fromEnvironment('SHA_ROOM_ORIGIN');
+
+RoomModeRepository? _createRoomRepository() {
+  final source = kIsWeb ? Uri.base : Uri.tryParse(_configuredRoomOrigin);
+  final validOrigin = source != null && source.hasAuthority &&
+      (source.scheme == 'https' || (source.scheme == 'http' &&
+          const {'localhost', '127.0.0.1'}.contains(source.host)));
+  final online = validOrigin ? OnlineRoomRepository(Uri.parse(source.origin)) : null;
+  final local = nativeRoomRepository;
+  return online == null && local == null ? null : RoomModeRepository(online: online, local: local);
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,13 +72,31 @@ class MainApp extends StatefulWidget {
   State<MainApp> createState() => _MainAppState();
 }
 
-class _MainAppState extends State<MainApp> {
+class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   late ThemeMode _themeMode;
+  late final _roomRepository = _createRoomRepository();
 
   @override
   void initState() {
     super.initState();
     _themeMode = widget.initialTheme;
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_roomRepository?.resume());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      unawaited(_roomRepository?.suspend());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_roomRepository?.resume());
+    }
   }
 
   Future<void> _updateTheme(ThemeMode mode) async {
@@ -73,11 +106,16 @@ class _MainAppState extends State<MainApp> {
   }
 
   Future<void> _openRoom(BuildContext context, PendingSessionSelection? selection) async {
-    final repository = nativeRoomRepository;
+    final repository = _roomRepository;
     if (repository == null) return;
+    final browserInvite = kIsWeb && Uri.base.queryParameters['room'] != null
+        ? Uri.base.toString()
+        : null;
     await Navigator.of(context).push(detailRoute(GameSessionShellScreen(
       repository: repository,
       pendingSelection: selection,
+      initialInvite: browserInvite,
+      onSearch: openReferenceSearch,
     )));
   }
 
@@ -90,7 +128,7 @@ class _MainAppState extends State<MainApp> {
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
       builder: (context, child) => GameSessionScope(
-        repository: nativeRoomRepository,
+        repository: _roomRepository,
         open: _openRoom,
         child: child!,
       ),
@@ -321,6 +359,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb && Uri.base.queryParameters['room'] != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openGameSession());
+      });
+    }
     _screens = {
       _Destination.codex: CodexScreen(
         searchNotifier: _codexSearchNotifier,

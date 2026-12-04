@@ -7,15 +7,17 @@ import '../../../generals/data/models/general_card.dart';
 import '../../../generals/data/repository/general_loader.dart';
 import '../../../generals/presentation/screens/general_detail_screen.dart';
 import '../../domain/models/pending_session_selection.dart';
+import '../../domain/contracts/game_session_repository.dart';
 import '../../domain/models/game_session_player.dart';
 import '../controllers/game_session_controller.dart';
 import 'game_session_general_picker_screen.dart';
 import '../widgets/game_session_widgets.dart';
 
 class GameSessionRoomScreen extends StatefulWidget {
-  const GameSessionRoomScreen({super.key, required this.controller});
+  const GameSessionRoomScreen({super.key, required this.controller, this.onSearch});
 
   final GameSessionController controller;
+  final void Function(BuildContext)? onSearch;
 
   @override
   State<GameSessionRoomScreen> createState() => _GameSessionRoomScreenState();
@@ -82,7 +84,9 @@ class _GameSessionRoomScreenState extends State<GameSessionRoomScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Ask nearby players to join the same Wi-Fi network or personal hotspot, then scan this QR or paste the room invite text.',
+                  widget.controller.mode == GameSessionMode.online
+                      ? 'Scan the QR code or open the invite link to join from a phone or browser.'
+                      : 'Use the same Wi-Fi or hotspot, then scan the QR code or paste the invite.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.hintColor,
                     height: 1.5,
@@ -177,6 +181,8 @@ class _GameSessionRoomScreenState extends State<GameSessionRoomScreen> {
       appBar: AppBar(
         title: Text('Room ${room.roomCode}'),
         actions: [
+          if (widget.onSearch != null)
+            IconButton(tooltip: 'Search', icon: const Icon(Icons.search), onPressed: () => widget.onSearch!(context)),
           IconButton(
             tooltip: 'Back to lobby',
             onPressed: widget.controller.showLauncher,
@@ -289,8 +295,9 @@ class _GameSessionRoomScreenState extends State<GameSessionRoomScreen> {
                       generalName: player.generalId == null
                           ? null
                           : _generalMap[player.generalId!]?.nameEn ??
-                                player.generalId,
-                      onTap: player.generalId == null
+                                'Update SHA to view ${player.generalId}',
+                      imagePath: _generalMap[player.generalId]?.imagePath,
+                      onTap: _generalMap[player.generalId] == null
                           ? null
                           : () => _openGeneral(
                               player.generalId!,
@@ -329,6 +336,7 @@ class _PlayerRow extends StatelessWidget {
     required this.isCoordinator,
     required this.presenceColor,
     required this.generalName,
+    this.imagePath,
     this.onTap,
   });
 
@@ -336,6 +344,7 @@ class _PlayerRow extends StatelessWidget {
   final bool isCoordinator;
   final Color presenceColor;
   final String? generalName;
+  final String? imagePath;
   final VoidCallback? onTap;
 
   @override
@@ -362,6 +371,14 @@ class _PlayerRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
+            if (imagePath case final path?) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: Image.asset(path, width: 38, height: 52, fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(Icons.person_outline)),
+              ),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

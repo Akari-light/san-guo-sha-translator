@@ -250,10 +250,17 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
           : _skins[_skinIndex - 1].id,
     );
     if (sessionRepository.hasActiveSession) {
-      await sessionRepository.setMyGeneral(
-        generalId: selection.generalId,
-        skinId: selection.skinId,
-      );
+      try {
+        await sessionRepository.setMyGeneral(
+          generalId: selection.generalId,
+          skinId: selection.skinId,
+        );
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString())),
+        );
+        return;
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
