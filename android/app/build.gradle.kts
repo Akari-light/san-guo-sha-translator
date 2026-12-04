@@ -1,5 +1,4 @@
 import java.util.Properties
-import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
@@ -11,7 +10,9 @@ plugins {
 // ── Load signing properties from android/key.properties ──────────────────────
 val keyPropertiesFile = rootProject.file("key.properties")
 val keyProperties = Properties()
-keyProperties.load(FileInputStream(keyPropertiesFile))
+if (keyPropertiesFile.isFile) {
+    keyPropertiesFile.inputStream().use { keyProperties.load(it) }
+}
 
 android {
     namespace = "com.example.sgs_sha"
@@ -41,10 +42,10 @@ android {
     // ── Signing config ────────────────────────────────────────────────────────
     signingConfigs {
         create("release") {
-            keyAlias = keyProperties["keyAlias"] as String
-            keyPassword = keyProperties["keyPassword"] as String
-            storeFile = file(keyProperties["storeFile"] as String)
-            storePassword = keyProperties["storePassword"] as String
+            keyAlias = keyProperties.getProperty("keyAlias")
+            keyPassword = keyProperties.getProperty("keyPassword")
+            storeFile = keyProperties.getProperty("storeFile")?.let { file(it) }
+            storePassword = keyProperties.getProperty("storePassword")
         }
     }
 
@@ -59,6 +60,18 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+}
+
+val releaseSigningReady =
+    listOf("keyAlias", "keyPassword", "storeFile", "storePassword").all {
+        !keyProperties.getProperty(it).isNullOrBlank()
+    }
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        check(releaseSigningReady) {
+            "Configure Android release signing in android/key.properties before building a release."
         }
     }
 }
