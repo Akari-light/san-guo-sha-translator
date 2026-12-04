@@ -873,9 +873,21 @@ class _WebReaderState extends State<WebReader> {
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         shape: const Border(),
         collapsedShape: const Border(),
-        title: Text(
-          _text(entry['q_en'] ?? '', entry['q_cn'] ?? ''),
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(height: 1.35),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _text(entry['q_en'] ?? '', entry['q_cn'] ?? ''),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(height: 1.35),
+            ),
+            if (_bilingual)
+              Text(
+                _chinese ? entry['q_en'] ?? '' : entry['q_cn'] ?? '',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
         ),
         children: [
           _body(_text(entry['a_en'] ?? '', entry['a_cn'] ?? '')),
