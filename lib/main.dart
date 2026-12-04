@@ -14,18 +14,26 @@ import 'features/game_session/domain/models/pending_session_selection.dart';
 import 'presentation/mobile/mobile_app.dart';
 import 'presentation/mobile/game_session/screens/game_session_shell_screen.dart';
 import 'presentation/mobile/navigation/app_router.dart';
+import 'presentation/web/web_app.dart';
 import 'presentation/mobile/navigation/mobile_reference_search.dart';
 
 const _configuredRoomOrigin = String.fromEnvironment('SHA_ROOM_ORIGIN');
 
 RoomModeRepository? _createRoomRepository() {
   final source = kIsWeb ? Uri.base : Uri.tryParse(_configuredRoomOrigin);
-  final validOrigin = source != null && source.hasAuthority &&
-      (source.scheme == 'https' || (source.scheme == 'http' &&
-          const {'localhost', '127.0.0.1'}.contains(source.host)));
-  final online = validOrigin ? OnlineRoomRepository(Uri.parse(source.origin)) : null;
+  final validOrigin =
+      source != null &&
+      source.hasAuthority &&
+      (source.scheme == 'https' ||
+          (source.scheme == 'http' &&
+              const {'localhost', '127.0.0.1'}.contains(source.host)));
+  final online = validOrigin
+      ? OnlineRoomRepository(Uri.parse(source.origin))
+      : null;
   final local = nativeRoomRepository;
-  return online == null && local == null ? null : RoomModeRepository(online: online, local: local);
+  return online == null && local == null
+      ? null
+      : RoomModeRepository(online: online, local: local);
 }
 
 void main() async {
@@ -77,7 +85,8 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
       unawaited(_roomRepository?.suspend());
     } else if (state == AppLifecycleState.resumed) {
       unawaited(_roomRepository?.resume());
@@ -90,22 +99,32 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     if (mounted) setState(() => _themeMode = mode);
   }
 
-  Future<void> _openRoom(BuildContext context, PendingSessionSelection? selection) async {
+  Future<void> _openRoom(
+    BuildContext context,
+    PendingSessionSelection? selection,
+  ) async {
     final repository = _roomRepository;
     if (repository == null) return;
-    final browserInvite = kIsWeb && Uri.base.queryParameters['room'] != null
-        ? Uri.base.toString()
-        : null;
-    await Navigator.of(context).push(detailRoute(GameSessionShellScreen(
-      repository: repository,
-      pendingSelection: selection,
-      initialInvite: browserInvite,
-      onSearch: openReferenceSearch,
-    )));
+    await Navigator.of(context).push(
+      detailRoute(
+        GameSessionShellScreen(
+          repository: repository,
+          pendingSelection: selection,
+          onSearch: openReferenceSearch,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) {
+      return WebApp(
+        repository: _roomRepository,
+        mode: _themeMode,
+        onTheme: _updateTheme,
+      );
+    }
     return MaterialApp(
       title: '殺',
       debugShowCheckedModeBanner: false,
@@ -117,9 +136,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         open: _openRoom,
         child: child!,
       ),
-      home: kIsWeb
-          ? MainNavigationScreen(currentMode: _themeMode, onThemeChanged: _updateTheme)
-          : SplashScreen(themeMode: _themeMode, onThemeChanged: _updateTheme),
+      home: SplashScreen(themeMode: _themeMode, onThemeChanged: _updateTheme),
     );
   }
 }

@@ -87,6 +87,8 @@ class WebRouteDelegate extends RouterDelegate<WebLocation>
   @override
   WebLocation get currentConfiguration => _location;
 
+  void refresh() => notifyListeners();
+
   void _go(BuildContext context, WebLocation location) {
     if (_location.uri == location.uri) return;
     Router.navigate(context, () {

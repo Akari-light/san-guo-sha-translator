@@ -1,0 +1,295 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../core/services/home_service.dart';
+import '../../features/game_session/application/game_session_controller.dart';
+import '../../features/game_session/domain/contracts/game_session_repository.dart';
+import '../../features/search/domain/reference_search_index.dart';
+import 'web_catalog.dart';
+import 'web_home.dart';
+import 'web_navigation.dart';
+import 'web_reader.dart';
+import 'web_room.dart';
+import 'web_search.dart';
+import 'web_style.dart';
+
+class WebApp extends StatefulWidget {
+  const WebApp({
+    super.key,
+    required this.repository,
+    required this.mode,
+    required this.onTheme,
+  });
+
+  final GameSessionRepository? repository;
+  final ThemeMode mode;
+  final ValueChanged<ThemeMode> onTheme;
+
+  @override
+  State<WebApp> createState() => _WebAppState();
+}
+
+class _WebAppState extends State<WebApp> {
+  late final String? _invite = Uri.base.queryParameters.containsKey('room')
+      ? Uri.base.removeFragment().toString()
+      : null;
+  late final _parser = WebRouteParser(hasInvite: _invite != null);
+  late final _router = WebRouteDelegate(
+    (context, location, navigate) => _Workspace(
+      location: location,
+      navigate: navigate,
+      room: _room,
+      invite: _invite,
+      mode: widget.mode,
+      onTheme: widget.onTheme,
+    ),
+  );
+  late final _backDispatcher = RootBackButtonDispatcher();
+  late final _room = switch (widget.repository) {
+    final repository? => GameSessionController(repository: repository),
+    _ => null,
+  };
+
+  @override
+  void didUpdateWidget(WebApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode != widget.mode) _router.refresh();
+  }
+
+  @override
+  void dispose() {
+    _router.dispose();
+    _room?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
+    title: 'SHA · San Guo Sha',
+    debugShowCheckedModeBanner: false,
+    theme: webTheme(Brightness.light),
+    darkTheme: webTheme(Brightness.dark),
+    themeMode: widget.mode,
+    routeInformationParser: _parser,
+    routerDelegate: _router,
+    backButtonDispatcher: _backDispatcher,
+  );
+}
+
+class _Workspace extends StatefulWidget {
+  const _Workspace({
+    required this.location,
+    required this.navigate,
+    required this.room,
+    required this.invite,
+    required this.mode,
+    required this.onTheme,
+  });
+
+  final WebLocation location;
+  final ValueChanged<WebLocation> navigate;
+  final GameSessionController? room;
+  final String? invite;
+  final ThemeMode mode;
+  final ValueChanged<ThemeMode> onTheme;
+
+  @override
+  State<_Workspace> createState() => _WorkspaceState();
+}
+
+class _WorkspaceState extends State<_Workspace> {
+  final _search = WebSearchController();
+  final _outlineKey = GlobalKey();
+  final _visited = <WebSection>{};
+
+  WebLocation get _location => widget.location;
+
+  @override
+  void initState() {
+    super.initState();
+    _track(_location);
+  }
+
+  @override
+  void didUpdateWidget(_Workspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.location.uri != _location.uri) _track(_location);
+  }
+
+  void _track(WebLocation location) {
+    _visited.add(location.section);
+    final id = location.id;
+    if (id == null) return;
+    final home = HomeService.instance;
+    switch (location.category) {
+      case SearchCategory.generals || SearchCategory.skills:
+        unawaited(home.recordGeneralView(id));
+      case SearchCategory.cards:
+        unawaited(home.recordLibraryView(id));
+      case SearchCategory.rules || null:
+        break;
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _navigate(WebSection section) => widget.navigate(WebLocation(section));
+
+  void _entry(
+    WebSection section,
+    SearchCategory category,
+    String id, {
+    int? skill,
+  }) => widget.navigate(
+    WebLocation(section, category: category, id: id, skillIndex: skill),
+  );
+
+  void _openSearch(SearchEntry entry) => _entry(
+    WebSection.search,
+    entry.category,
+    entry.id,
+    skill: entry.skillIndex,
+  );
+
+  void _focusSearch() {
+    if (_location.section != WebSection.search) {
+      _navigate(WebSection.search);
+    } else {
+      if (_location.id != null && MediaQuery.sizeOf(context).width < 900) {
+        _navigate(WebSection.search);
+      }
+      _search.focus.requestFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.room;
+    return ListenableBuilder(
+      listenable: controller ?? const AlwaysStoppedAnimation(null),
+      builder: (context, _) => WebFrame(
+        section: _location.section,
+        onNavigate: _navigate,
+        mode: widget.mode,
+        onTheme: widget.onTheme,
+        roomActive: controller?.room != null,
+        searchAction: _focusSearch,
+        searchField: _location.section == WebSection.search
+            ? WebSearchField(search: _search, onOpen: _openSearch)
+            : null,
+        child: _content(),
+      ),
+    );
+  }
+
+  Widget _content() => LayoutBuilder(
+    builder: (context, size) {
+      final section = _location.section;
+      final read =
+          _location.id != null &&
+          _location.category != null &&
+          (section != WebSection.room || widget.room?.room != null);
+      final split =
+          size.maxWidth >= 800 &&
+          section != WebSection.home &&
+          (section != WebSection.room || widget.room?.room != null);
+      final outline = IndexedStack(
+        key: _outlineKey,
+        index: section.index,
+        sizing: StackFit.expand,
+        children: [
+          for (final tab in WebSection.values)
+            if (_visited.contains(tab))
+              TickerMode(enabled: tab == section, child: _destination(tab))
+            else
+              const SizedBox.shrink(),
+        ],
+      );
+      final reader = read
+          ? WebReader(
+              key: ValueKey(_location.uri),
+              location: _location,
+              onBack: () => _navigate(section),
+            )
+          : const Center(
+              child: Text('Select an entry to read its translation.'),
+            );
+      if (split) {
+        final width = size.maxWidth;
+        final sidebarWidth = switch (section) {
+          WebSection.codex => width >= 1100 ? 370.0 : 300.0,
+          WebSection.search || WebSection.room => width >= 1100 ? 425.0 : 340.0,
+          _ => width * .59,
+        };
+        return Row(
+          children: [
+            SizedBox(width: sidebarWidth, child: outline),
+            const VerticalDivider(width: 1),
+            Expanded(child: reader),
+          ],
+        );
+      }
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: read,
+            child: ExcludeFocus(excluding: read, child: outline),
+          ),
+          if (read) reader,
+        ],
+      );
+    },
+  );
+
+  Widget _destination(WebSection tab) {
+    final selected = tab == _location.section ? _location.id : null;
+    return switch (tab) {
+      WebSection.home => WebHome(
+        room: widget.room,
+        onEntry: (category, id) => _entry(
+          category == SearchCategory.generals
+              ? WebSection.generals
+              : WebSection.library,
+          category,
+          id,
+        ),
+        onGenerals: () => _navigate(WebSection.generals),
+        onLibrary: () => _navigate(WebSection.library),
+        onRoom: () => _navigate(WebSection.room),
+      ),
+      WebSection.generals => WebCatalog(
+        category: SearchCategory.generals,
+        selectedId: selected,
+        onOpen: (id) => _entry(tab, SearchCategory.generals, id),
+      ),
+      WebSection.library => WebCatalog(
+        category: SearchCategory.cards,
+        selectedId: selected,
+        onOpen: (id) => _entry(tab, SearchCategory.cards, id),
+      ),
+      WebSection.codex => WebCodex(
+        selectedId: selected,
+        onOpen: (id) => _entry(tab, SearchCategory.rules, id),
+      ),
+      WebSection.room => WebRoom(
+        controller: widget.room,
+        invite: widget.invite,
+        selectedId: selected,
+        onOpen: (id) => _entry(tab, SearchCategory.generals, id),
+      ),
+      WebSection.search => WebSearchResults(
+        search: _search,
+        onOpen: _openSearch,
+        selectedId: selected,
+        selectedCategory: _location.category,
+        selectedSkill: _location.skillIndex,
+      ),
+    };
+  }
+}
