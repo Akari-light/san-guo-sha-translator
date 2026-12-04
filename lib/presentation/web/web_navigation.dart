@@ -139,91 +139,142 @@ class WebFrame extends StatelessWidget {
   final VoidCallback? searchAction;
   final bool roomActive;
 
+  static const primarySections = [
+    WebSection.home,
+    WebSection.generals,
+    WebSection.library,
+    WebSection.codex,
+  ];
+  static const sidebarWidth = 210.0;
+  static const railWidth = 72.0;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, size) {
       final narrow = size.maxWidth < 650;
       final expanded = size.maxWidth >= 1160;
-      final navigation = _Navigation(
-        section: section,
-        expanded: expanded || narrow,
-        roomActive: roomActive,
-        onNavigate: onNavigate,
-      );
+      final colors = Theme.of(context).colorScheme;
       return Scaffold(
-        drawer: narrow ? Drawer(child: navigation) : null,
+        bottomNavigationBar: narrow
+            ? Material(
+                color: colors.surface,
+                child: SafeArea(
+                  top: false,
+                  child: Row(
+                    children: [
+                      for (final item in primarySections)
+                        Expanded(
+                          child: Semantics(
+                            selected: section == item,
+                            child: InkWell(
+                              onTap: () => onNavigate(item),
+                              child: SizedBox(
+                                height: 62,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: section == item
+                                            ? colors.primaryContainer
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 15,
+                                          vertical: 4,
+                                        ),
+                                        child: Icon(item.icon, size: 21),
+                                      ),
+                                    ),
+                                    Text(
+                                      item.label,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.labelSmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            : null,
         body: Row(
           children: [
-            if (!narrow)
-              SizedBox(width: expanded ? 202 : 64, child: navigation),
+            SizedBox(
+              width: narrow
+                  ? 0
+                  : expanded
+                  ? sidebarWidth
+                  : railWidth,
+              child: narrow
+                  ? null
+                  : _Navigation(
+                      section: section,
+                      expanded: expanded,
+                      roomActive: roomActive,
+                      onNavigate: onNavigate,
+                    ),
+            ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Material(
-                    color: Theme.of(context).colorScheme.surface,
+                    color: colors.surface,
                     child: SafeArea(
                       bottom: false,
                       child: SizedBox(
-                        height: 65,
+                        height: narrow ? 62 : 72,
                         child: Padding(
                           padding: EdgeInsets.symmetric(
-                            horizontal: narrow ? 8 : 20,
+                            horizontal: narrow ? 10 : 24,
                           ),
                           child: Row(
                             children: [
-                              if (narrow)
-                                Builder(
-                                  builder: (context) => IconButton(
-                                    tooltip: 'Open navigation',
-                                    onPressed: Scaffold.of(context).openDrawer,
-                                    icon: const Icon(Icons.menu),
-                                  ),
-                                )
-                              else ...[
-                                Text(
-                                  section.label,
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                                const SizedBox(width: 24),
+                              if (narrow && searchField == null) ...[
+                                const _BrandMark(),
+                                const SizedBox(width: 10),
                               ],
                               Expanded(
                                 child: Align(
                                   alignment: Alignment.centerLeft,
                                   child: ConstrainedBox(
                                     constraints: const BoxConstraints(
-                                      maxWidth: 640,
+                                      maxWidth: 720,
                                     ),
                                     child:
                                         searchField ??
                                         _SearchButton(
-                                          onPressed: _search,
                                           narrow: narrow,
+                                          onPressed:
+                                              searchAction ??
+                                              () =>
+                                                  onNavigate(WebSection.search),
                                         ),
                                   ),
                                 ),
                               ),
-                              PopupMenuButton<ThemeMode>(
-                                tooltip: 'Appearance',
-                                icon: Icon(
-                                  mode == ThemeMode.dark
-                                      ? Icons.dark_mode_outlined
-                                      : Icons.contrast,
+                              const SizedBox(width: 6),
+                              if (narrow)
+                                IconButton(
+                                  tooltip: roomActive
+                                      ? 'Room (active)'
+                                      : 'Room',
+                                  isSelected: section == WebSection.room,
+                                  onPressed: () => onNavigate(WebSection.room),
+                                  icon: Badge(
+                                    isLabelVisible: roomActive,
+                                    child: const Icon(Icons.groups_outlined),
+                                  ),
                                 ),
-                                onSelected: onTheme,
-                                itemBuilder: (context) => [
-                                  for (final (value, label) in const [
-                                    (ThemeMode.system, 'System'),
-                                    (ThemeMode.light, 'Light'),
-                                    (ThemeMode.dark, 'Dark'),
-                                  ])
-                                    CheckedPopupMenuItem(
-                                      value: value,
-                                      checked: mode == value,
-                                      child: Text(label),
-                                    ),
-                                ],
-                              ),
+                              _Appearance(mode: mode, onTheme: onTheme),
                             ],
                           ),
                         ),
@@ -240,14 +291,25 @@ class WebFrame extends StatelessWidget {
       );
     },
   );
+}
 
-  void _search() {
-    if (searchAction != null) {
-      searchAction!();
-    } else {
-      onNavigate(WebSection.search);
-    }
-  }
+class _BrandMark extends StatelessWidget {
+  const _BrandMark();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.primary,
+      borderRadius: BorderRadius.circular(11),
+    ),
+    child: const SizedBox(
+      width: 36,
+      height: 36,
+      child: Center(
+        child: Text('殺', style: TextStyle(color: Colors.white, fontSize: 20)),
+      ),
+    ),
+  );
 }
 
 class _SearchButton extends StatelessWidget {
@@ -257,31 +319,72 @@ class _SearchButton extends StatelessWidget {
   final bool narrow;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-    onPressed: onPressed,
-    style: OutlinedButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 13),
-      minimumSize: const Size(0, 42),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.search, size: 19),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            narrow ? 'Search' : 'Search cards, generals, skills, and rules',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return FilledButton.tonal(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        foregroundColor: theme.colorScheme.onSurface,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        side: BorderSide(color: theme.dividerColor),
+        minimumSize: const Size(0, 44),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.search, size: 21),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              narrow ? 'Search' : 'Search cards, generals, skills, and rules',
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
+          if (!narrow)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                color: theme.colorScheme.surfaceContainerHighest,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                child: Text(
+                  theme.platform == TargetPlatform.macOS ? '⌘ K' : 'Ctrl K',
+                  style: theme.textTheme.labelSmall,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Appearance extends StatelessWidget {
+  const _Appearance({required this.mode, required this.onTheme});
+  final ThemeMode mode;
+  final ValueChanged<ThemeMode> onTheme;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<ThemeMode>(
+    tooltip: 'Appearance',
+    icon: Icon(
+      mode == ThemeMode.dark ? Icons.dark_mode_outlined : Icons.contrast,
+    ),
+    onSelected: onTheme,
+    itemBuilder: (context) => [
+      for (final (value, label) in const [
+        (ThemeMode.system, 'System'),
+        (ThemeMode.light, 'Light'),
+        (ThemeMode.dark, 'Dark'),
+      ])
+        CheckedPopupMenuItem(
+          value: value,
+          checked: mode == value,
+          child: Text(label),
         ),
-        if (!narrow)
-          Text(
-            Theme.of(context).platform == TargetPlatform.macOS
-                ? '⌘ K'
-                : 'Ctrl K',
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-      ],
-    ),
+    ],
   );
 }
 
@@ -302,102 +405,89 @@ class _Navigation extends StatelessWidget {
   Widget build(BuildContext context) {
     const revision = String.fromEnvironment('SHA_BUILD_REVISION');
     const channel = String.fromEnvironment('SHA_CHANNEL');
-    final narrow = MediaQuery.sizeOf(context).width < 650;
-    return Theme(
-      data: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorSchemeSeed: const Color(0xffb3c2ad),
-      ),
-      child: Material(
-        color: const Color(0xff233229),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(right: BorderSide(color: theme.dividerColor)),
+        ),
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: expanded ? 12 : 0,
-                  ),
-                  leading: const SizedBox(
-                    width: 46,
-                    child: Center(
-                      child: Text('殺', style: TextStyle(fontSize: 26)),
-                    ),
-                  ),
-                  title: expanded
-                      ? const Text(
-                          'SHA',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        )
-                      : null,
-                  subtitle: expanded ? const Text('San Guo Sha') : null,
-                  onTap: () {
-                    if (narrow) Navigator.of(context).pop();
-                    onNavigate(WebSection.home);
-                  },
-                ),
-                const SizedBox(height: 18),
-                for (final item in WebSection.values.where(
-                  (item) => item != WebSection.search,
-                ))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: expanded
-                        ? ListTile(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            leading: Icon(item.icon),
-                            title: Text(item.label),
-                            trailing: item == WebSection.room && roomActive
-                                ? const Icon(
-                                    Icons.circle,
-                                    size: 8,
-                                    semanticLabel: 'Active room',
-                                  )
-                                : null,
-                            selected: section == item,
-                            selectedTileColor: const Color(0xff3c5042),
-                            onTap: () {
-                              if (narrow) Navigator.of(context).pop();
-                              onNavigate(item);
-                            },
-                          )
-                        : IconButton(
-                            tooltip: item == WebSection.room && roomActive
-                                ? 'Room (active)'
-                                : item.label,
-                            isSelected: section == item,
-                            style: IconButton.styleFrom(
-                              backgroundColor: section == item
-                                  ? const Color(0xff3c5042)
-                                  : null,
-                            ),
-                            onPressed: () => onNavigate(item),
-                            icon: Icon(item.icon),
-                          ),
-                  ),
-                const Spacer(),
-                if (revision.isNotEmpty && channel != 'production')
-                  Builder(
-                    builder: (context) => IconButton(
-                      alignment: expanded
-                          ? Alignment.centerLeft
-                          : Alignment.center,
-                      tooltip: 'Build information',
-                      icon: const Icon(Icons.info_outline),
-                      onPressed: () => showAboutDialog(
-                        context: context,
-                        applicationName: 'SHA',
-                        applicationVersion: '$channel · $revision',
-                      ),
-                    ),
-                  ),
-              ],
+          child: ListView(
+            padding: EdgeInsets.symmetric(
+              horizontal: expanded ? 14 : 9,
+              vertical: 17,
             ),
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => onNavigate(WebSection.home),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 5,
+                    horizontal: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      const _BrandMark(),
+                      if (expanded) ...[
+                        const SizedBox(width: 12),
+                        Text('SHA', style: theme.textTheme.titleLarge),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              for (final item in [...WebFrame.primarySections, WebSection.room])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: expanded
+                      ? ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          leading: Icon(item.icon, size: 21),
+                          title: Text(item.label),
+                          trailing: item == WebSection.room && roomActive
+                              ? Icon(
+                                  Icons.circle,
+                                  size: 8,
+                                  color: colors.primary,
+                                  semanticLabel: 'Active room',
+                                )
+                              : null,
+                          selected: section == item,
+                          selectedColor: colors.onPrimaryContainer,
+                          selectedTileColor: colors.primaryContainer,
+                          onTap: () => onNavigate(item),
+                        )
+                      : IconButton(
+                          tooltip: item == WebSection.room && roomActive
+                              ? 'Room (active)'
+                              : item.label,
+                          isSelected: section == item,
+                          style: IconButton.styleFrom(
+                            backgroundColor: section == item
+                                ? colors.primaryContainer
+                                : null,
+                          ),
+                          onPressed: () => onNavigate(item),
+                          icon: Icon(item.icon),
+                        ),
+                ),
+              if (revision.isNotEmpty && channel != 'production')
+                IconButton(
+                  tooltip: 'Build information',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => showAboutDialog(
+                    context: context,
+                    applicationName: 'SHA',
+                    applicationVersion: '$channel · $revision',
+                  ),
+                ),
+            ],
           ),
         ),
       ),

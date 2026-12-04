@@ -1,57 +1,73 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
+
 ThemeData webTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final colors =
-      ColorScheme.fromSeed(
-        seedColor: const Color(0xffa34432),
-        brightness: brightness,
-      ).copyWith(
-        primary: dark ? const Color(0xffffad96) : const Color(0xff963e2e),
-        onPrimary: dark ? const Color(0xff3a160e) : Colors.white,
-        surface: dark ? const Color(0xff1e2421) : const Color(0xfffcf9f3),
-        surfaceContainerLow: dark
-            ? const Color(0xff242c27)
-            : const Color(0xfff3eee3),
-        surfaceContainerHighest: dark
-            ? const Color(0xff353e37)
-            : const Color(0xffeee6d8),
-        outlineVariant: dark
-            ? const Color(0xff47524a)
-            : const Color(0xffded5c6),
-        onSurface: dark ? const Color(0xfff1ede4) : const Color(0xff252b26),
-        onSurfaceVariant: dark
-            ? const Color(0xffc2c9be)
-            : const Color(0xff555c50),
-      );
-  final theme = ThemeData(useMaterial3: true, colorScheme: colors);
-  return theme.copyWith(
-    scaffoldBackgroundColor: colors.surface,
+  final mobile = dark ? AppTheme.darkTheme : AppTheme.lightTheme;
+  final base = mobile.colorScheme;
+  final colors = base.copyWith(
+    surfaceContainerLow: base.surface,
+    surfaceContainerHighest: Color.alphaBlend(
+      base.primary.withValues(alpha: dark ? .20 : .10),
+      base.surface,
+    ),
+    outlineVariant: dark ? const Color(0xff454545) : base.outlineVariant,
+    primaryContainer: Color.alphaBlend(
+      base.primary.withValues(alpha: dark ? .27 : .11),
+      base.surface,
+    ),
+    onPrimaryContainer: base.onSurface,
+    secondaryContainer: Color.alphaBlend(
+      base.primary.withValues(alpha: dark ? .23 : .10),
+      base.surface,
+    ),
+    onSecondaryContainer: base.onSurface,
+  );
+  final text = mobile.textTheme;
+  final focusColor = dark ? const Color(0xff79baff) : colors.primary;
+  return mobile.copyWith(
+    colorScheme: colors,
     dividerColor: colors.outlineVariant,
-    textTheme: theme.textTheme.copyWith(
-      displaySmall: theme.textTheme.displaySmall?.copyWith(
-        fontFamily: 'Georgia',
-        fontFamilyFallback: const ['Times New Roman'],
-        fontSize: 40,
-        height: 1.13,
+    focusColor: focusColor.withValues(alpha: .30),
+    textTheme: text.copyWith(
+      displaySmall: text.displaySmall?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -1.7,
+        height: 1.06,
       ),
-      bodyLarge: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
+      headlineSmall: text.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        letterSpacing: -.5,
+      ),
+      titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+      bodyLarge: text.bodyLarge?.copyWith(height: 1.55),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: colors.surfaceContainerLow,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: colors.outlineVariant),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: focusColor, width: 2),
       ),
     ),
   );
 }
 
 class WebArtwork extends StatelessWidget {
-  const WebArtwork(this.path, {super.key, this.fit = BoxFit.contain});
+  const WebArtwork(
+    this.path, {
+    super.key,
+    this.fit = BoxFit.contain,
+    this.alignment = Alignment.topCenter,
+  });
   final String? path;
   final BoxFit fit;
+  final Alignment alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +80,7 @@ class WebArtwork extends StatelessWidget {
         : Image.asset(
             path!,
             fit: fit,
-            alignment: Alignment.topCenter,
+            alignment: alignment,
             excludeFromSemantics: true,
             frameBuilder: (context, child, frame, synchronous) =>
                 frame != null || synchronous ? child : fallback(),
