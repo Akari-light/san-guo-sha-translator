@@ -68,6 +68,7 @@ const _chinese = {
   'Name': '名称',
   'Card ID': '卡牌编号',
   'Power': '强度',
+  'Filters & sort': '筛选与排序',
   'Clear filters': '清除筛选',
   'All factions': '所有势力',
   'All categories': '所有类别',

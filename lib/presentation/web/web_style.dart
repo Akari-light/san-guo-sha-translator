@@ -65,20 +65,29 @@ class WebArtwork extends StatelessWidget {
     this.path, {
     super.key,
     this.fit = BoxFit.contain,
+    this.fallbackLabel,
     this.alignment = Alignment.topCenter,
   });
   final String? path;
   final BoxFit fit;
+  final String? fallbackLabel;
   final Alignment alignment;
 
   @override
   Widget build(BuildContext context) {
-    Widget fallback() => ColoredBox(
+    Widget fallback({bool missing = false}) => ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
-      child: const Center(child: Icon(Icons.style_outlined)),
+      child: Center(
+        child: missing && fallbackLabel != null
+            ? Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(fallbackLabel!, textAlign: TextAlign.center),
+              )
+            : const Icon(Icons.style_outlined),
+      ),
     );
     return path == null
-        ? fallback()
+        ? fallback(missing: true)
         : Image.asset(
             path!,
             fit: fit,
@@ -86,7 +95,7 @@ class WebArtwork extends StatelessWidget {
             excludeFromSemantics: true,
             frameBuilder: (context, child, frame, synchronous) =>
                 frame != null || synchronous ? child : fallback(),
-            errorBuilder: (_, _, _) => fallback(),
+            errorBuilder: (_, _, _) => fallback(missing: true),
           );
   }
 }

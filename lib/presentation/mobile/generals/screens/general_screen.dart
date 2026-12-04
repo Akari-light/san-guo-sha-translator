@@ -44,7 +44,6 @@ class _GeneralScreenState extends State<GeneralScreen> {
     'Wu',
     'Qun',
     'God',
-    'Utilities',
   ];
 
   @override
@@ -200,12 +199,13 @@ class _GeneralScreenState extends State<GeneralScreen> {
     }
 
     final extraKeys = grouped.keys
-        .where((key) => !_factionOrder.contains(key))
+        .where((key) => key != 'Utilities' && !_factionOrder.contains(key))
         .toList()
       ..sort();
     final orderedKeys = <String>[
       ..._factionOrder.where(grouped.containsKey),
       ...extraKeys,
+      if (grouped.containsKey('Utilities')) 'Utilities',
     ];
 
     return Map.fromEntries(

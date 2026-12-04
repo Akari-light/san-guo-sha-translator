@@ -47,7 +47,19 @@ class WebCatalog extends StatefulWidget {
 
 class _WebCatalogState extends State<WebCatalog> {
   late Future<List<Object>> _items = _load();
-  final _scroll = ScrollController();
+  late final _scroll = ScrollController()..addListener(_checkControls);
+  final _filterButton = GlobalKey();
+  final _filterFocus = FocusNode();
+  final _controlRevision = ValueNotifier(0);
+  List<_GalleryItem> _shown = [];
+  bool _showQuickFilters = false;
+  bool _filtersOpen = false;
+  String? _filterAnchor;
+  bool _filterChanged = false;
+  double _anchorFraction = 0;
+
+  int get _filterCount =>
+      _groups.length + _expansions.length + _subtypes.length;
   final _groups = <String>{};
   final _expansions = <Expansion>{};
   final _subtypes = <String>{};
@@ -78,13 +90,103 @@ class _WebCatalogState extends State<WebCatalog> {
   @override
   void dispose() {
     _scroll.dispose();
+    _filterFocus.dispose();
+    _controlRevision.dispose();
     super.dispose();
+  }
+
+  void _checkControls() {
+    if (!mounted || !_scroll.hasClients) return;
+    final show = _scroll.offset >= (_grid?.start ?? double.infinity);
+    if (show != _showQuickFilters) {
+      setState(() => _showQuickFilters = show);
+    }
   }
 
   void _change(VoidCallback change) {
     _galleryPosition = null;
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _filterAnchor = null;
+    _filterChanged = true;
+    if (_grid case final grid?
+        when _scroll.hasClients &&
+            _scroll.offset >= grid.start &&
+            _shown.isNotEmpty) {
+      final row = (_scroll.offset - grid.start) / grid.stride;
+      final first = (row.floor() * grid.columns).clamp(0, _shown.length - 1);
+      _filterAnchor = _shown[first].id;
+      _anchorFraction = row % 1;
+    }
     setState(change);
+    _controlRevision.value++;
+  }
+
+  Future<void> _openFilters(List<Object> all) async {
+    if (_filtersOpen) return;
+    _filtersOpen = true;
+    final viewport = MediaQuery.sizeOf(context);
+    Widget panel(BuildContext dialogContext) => ListenableBuilder(
+      listenable: _controlRevision,
+      builder: (context, _) {
+        final count = _visible(all).length;
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _controls(all, count, panel: true),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                child: FilledButton(
+                  autofocus: true,
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(
+                    context.chinese ? '查看 $count 条结果' : 'Show $count results',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (viewport.width < 650) {
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        constraints: BoxConstraints(maxHeight: viewport.height * .8),
+        builder: panel,
+      );
+    } else {
+      final anchor =
+          _filterButton.currentContext!.findRenderObject()! as RenderBox;
+      final origin = anchor.localToGlobal(Offset.zero);
+      await showDialog<void>(
+        context: context,
+        builder: (context) => Dialog(
+          alignment: Alignment.bottomRight,
+          insetPadding: EdgeInsets.only(
+            left: 16,
+            top: 24,
+            right: (viewport.width - origin.dx - anchor.size.width).clamp(
+              16,
+              viewport.width,
+            ),
+            bottom: (viewport.height - origin.dy + 8).clamp(
+              24,
+              viewport.height * .45,
+            ),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480, maxHeight: 540),
+            child: panel(context),
+          ),
+        ),
+      );
+    }
+    _filtersOpen = false;
+    if (mounted && _showQuickFilters) _filterFocus.requestFocus();
   }
 
   void _toggle<T>(Set<T> selected, T value) {
@@ -108,9 +210,14 @@ class _WebCatalogState extends State<WebCatalog> {
         expansions: _expansions,
         sortOrder: order,
       ).apply(all.cast<GeneralCard>());
+      final ordered = _sort == _Sort.cardId && _reversed
+          ? result.reversed
+          : result;
       return [
-        for (final card
-            in _sort == _Sort.cardId && _reversed ? result.reversed : result)
+        for (final card in [
+          ...ordered.where((card) => card.faction != 'Utilities'),
+          ...ordered.where((card) => card.faction == 'Utilities'),
+        ])
           (
             id: card.id,
             english: card.nameEn,
@@ -175,31 +282,53 @@ class _WebCatalogState extends State<WebCatalog> {
       }
       final all = snapshot.data ?? [];
       final visible = _visible(all);
-      return Scrollbar(
-        controller: _scroll,
-        child: CustomScrollView(
-          controller: _scroll,
-          slivers: [
-            SliverToBoxAdapter(child: _controls(all, visible.length)),
-            if (visible.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: WebLabel('No entries match these filters.'),
+      _shown = visible;
+      return Stack(
+        children: [
+          Scrollbar(
+            controller: _scroll,
+            child: CustomScrollView(
+              controller: _scroll,
+              slivers: [
+                SliverToBoxAdapter(child: _controls(all, visible.length)),
+                if (visible.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: WebLabel('No entries match these filters.'),
+                    ),
+                  )
+                else
+                  SliverLayoutBuilder(
+                    builder: (context, constraints) =>
+                        _gallery(constraints, visible),
+                  ),
+              ],
+            ),
+          ),
+          if (_showQuickFilters)
+            Positioned(
+              right: 18,
+              bottom: 14,
+              child: FilledButton.icon(
+                key: _filterButton,
+                focusNode: _filterFocus,
+                onPressed: () => _openFilters(all),
+                icon: const Icon(Icons.tune, size: 18),
+                label: Text(
+                  [
+                    context.tr('Filters & sort'),
+                    if (_filterCount > 0) '$_filterCount',
+                  ].join(' · '),
                 ),
-              )
-            else
-              SliverLayoutBuilder(
-                builder: (context, constraints) =>
-                    _gallery(constraints, visible),
               ),
-          ],
-        ),
+            ),
+        ],
       );
     },
   );
 
-  Widget _controls(List<Object> all, int count) {
+  Widget _controls(List<Object> all, int count, {bool panel = false}) {
     final cards = _generals ? const <LibraryDTO>[] : all.cast<LibraryDTO>();
     final generals = _generals
         ? all.cast<GeneralCard>()
@@ -231,7 +360,13 @@ class _WebCatalogState extends State<WebCatalog> {
             children: [
               Expanded(
                 child: Text(
-                  context.tr(_generals ? 'Generals' : 'Library'),
+                  context.tr(
+                    panel
+                        ? 'Filters & sort'
+                        : _generals
+                        ? 'Generals'
+                        : 'Library',
+                  ),
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
@@ -395,7 +530,7 @@ class _WebCatalogState extends State<WebCatalog> {
     );
     final inset = (width - cell * columns - gap * (columns - 1)) / 2;
     final artworkHeight = cell * 880 / 630;
-    final extent = artworkHeight + 82;
+    final extent = artworkHeight + (_generals ? 112 : 80);
     _adjustScroll(
       columns: columns,
       stride: extent + gap,
@@ -403,7 +538,7 @@ class _WebCatalogState extends State<WebCatalog> {
       items: items,
     );
     return SliverPadding(
-      padding: EdgeInsets.fromLTRB(inset, 0, inset, 24),
+      padding: EdgeInsets.fromLTRB(inset, 0, inset, 76),
       sliver: SliverGrid.builder(
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: columns,
@@ -416,6 +551,7 @@ class _WebCatalogState extends State<WebCatalog> {
           final item = items[index];
           return _GalleryTile(
             item: item,
+            general: _generals,
             accent: _groupColor(item.group),
             selected: widget.selectedId == item.id,
             onTap: () {
@@ -446,6 +582,14 @@ class _WebCatalogState extends State<WebCatalog> {
         ? null
         : _offsetForGrid(restore.offset, restore.geometry, next);
     _restorePosition = null;
+    if (_filterChanged) {
+      _filterChanged = false;
+      final index = items.indexWhere((item) => item.id == _filterAnchor);
+      target = index < 0
+          ? 0
+          : start + (index ~/ columns + _anchorFraction) * stride;
+      _filterAnchor = null;
+    }
     if (_revealId case final String id when target == null) {
       final index = items.indexWhere((item) => item.id == id);
       if (index >= 0 && offset >= start) {
@@ -599,11 +743,13 @@ class _ScrollableOptionsState extends State<_ScrollableOptions> {
 class _GalleryTile extends StatelessWidget {
   const _GalleryTile({
     required this.item,
+    required this.general,
     required this.selected,
     required this.accent,
     required this.onTap,
   });
   final _GalleryItem item;
+  final bool general;
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
@@ -612,7 +758,10 @@ class _GalleryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final name = context.name(item.english, item.chinese);
+    final caption = general || !context.chinese;
     return Semantics(
+      label: caption ? null : name,
       selected: selected,
       child: Material(
         color: selected ? colors.primaryContainer : colors.surface,
@@ -635,6 +784,7 @@ class _GalleryTile extends StatelessWidget {
                     WebArtwork(
                       item.image,
                       fit: BoxFit.contain,
+                      fallbackLabel: caption ? null : name,
                       alignment: Alignment.center,
                     ),
                     Material(
@@ -653,18 +803,35 @@ class _GalleryTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.english.isEmpty ? item.chinese : item.english,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    Text(
-                      item.chinese,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    if (caption)
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          height: 1.22,
+                        ),
+                      ),
+                    if (general)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border.all(color: colors.outlineVariant),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              item.id,
+                              style: theme.textTheme.labelSmall,
+                            ),
+                          ),
+                        ),
+                      ),
                     Row(
                       children: [
                         Icon(Icons.circle, color: accent, size: 7),
@@ -672,9 +839,9 @@ class _GalleryTile extends StatelessWidget {
                         Expanded(
                           child: Text(
                             [
-                              item.group,
+                              context.tr(item.group),
                               if (item.detail?.isNotEmpty ?? false)
-                                item.detail!,
+                                context.tr(item.detail!),
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
