@@ -9,6 +9,8 @@ import 'core/services/home_service.dart';
 import 'core/services/recently_viewed_service.dart';
 import 'core/navigation/app_router.dart';
 import 'core/navigation/game_session_scope.dart';
+import 'features/search/domain/reference_search_index.dart';
+import 'reference_search_catalog.dart';
 import 'features/game_session/domain/models/pending_session_selection.dart';
 
 // Features: Navigation and Screens
@@ -287,20 +289,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   DateTime? _lastBackPress;
 
   // ── Generals search
-  bool _isSearchingGenerals = false;
   final ValueNotifier<String> _generalsSearchNotifier = ValueNotifier('');
-  final TextEditingController _generalsSearchController =
-      TextEditingController();
 
   // ── Library search
-  bool _isSearching = false;
   final ValueNotifier<String> _librarySearchNotifier = ValueNotifier('');
-  final TextEditingController _searchController = TextEditingController();
 
   // ── Codex search + lang
-  bool _isSearchingCodex = false;
   final ValueNotifier<String> _codexSearchNotifier = ValueNotifier('');
-  final TextEditingController _codexSearchController = TextEditingController();
   final ValueNotifier<bool> _codexLangNotifier = ValueNotifier(false); // false=EN
 
   // ── Filter state
@@ -367,9 +362,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     _generalsSearchNotifier.dispose();
     _codexSearchNotifier.dispose();
     _codexLangNotifier.dispose();
-    _searchController.dispose();
-    _generalsSearchController.dispose();
-    _codexSearchController.dispose();
     _scannerActiveNotifier.dispose();
     super.dispose();
   }
@@ -385,15 +377,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       _previous = _selected;
       _selected = destination;
       _scannerShowsNavBar = false;
-      _isSearching = false;
-      _isSearchingGenerals = false;
-      _isSearchingCodex = false;
-      _librarySearchNotifier.value = '';
-      _generalsSearchNotifier.value = '';
-      _codexSearchNotifier.value = '';
-      _searchController.clear();
-      _generalsSearchController.clear();
-      _codexSearchController.clear();
     });
     // Update scanner activation AFTER setState — no widget recreation needed.
     _scannerActiveNotifier.value = (destination == _Destination.discover);
@@ -430,48 +413,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   // ── AppBar title ──────────────────────────────────────────────────────────
 
-  Widget _buildAppBarTitle() {
-    if (_selected == _Destination.codex && _isSearchingCodex) {
-      return TextField(
-        controller: _codexSearchController,
-        autofocus: true,
-        style: const TextStyle(color: AppTheme.searchTextColor),
-        decoration: const InputDecoration(
-          hintText: 'Search Codex…  搜索图鉴…',
-          border: InputBorder.none,
-          hintStyle: TextStyle(color: AppTheme.searchHintColor),
-        ),
-        onChanged: (v) => _codexSearchNotifier.value = v,
-      );
-    }
-    if (_selected == _Destination.generals && _isSearchingGenerals) {
-      return TextField(
-        controller: _generalsSearchController,
-        autofocus: true,
-        style: const TextStyle(color: AppTheme.searchTextColor),
-        decoration: const InputDecoration(
-          hintText: 'Search generals...',
-          border: InputBorder.none,
-          hintStyle: TextStyle(color: AppTheme.searchHintColor),
-        ),
-        onChanged: (v) => _generalsSearchNotifier.value = v,
-      );
-    }
-    if (_selected == _Destination.library && _isSearching) {
-      return TextField(
-        controller: _searchController,
-        autofocus: true,
-        style: const TextStyle(color: AppTheme.searchTextColor),
-        decoration: const InputDecoration(
-          hintText: 'Search cards...',
-          border: InputBorder.none,
-          hintStyle: TextStyle(color: AppTheme.searchHintColor),
-        ),
-        onChanged: (v) => _librarySearchNotifier.value = v,
-      );
-    }
-    return Text(_getAppBarTitle());
-  }
+  Future<void> _openSearch() => openReferenceSearch(
+    context,
+    scope: switch (_selected) {
+      _Destination.codex => SearchCategory.rules,
+      _Destination.generals => SearchCategory.generals,
+      _Destination.library => SearchCategory.cards,
+      _ => null,
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -501,15 +451,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           setState(() {
             _previous = _selected;
             _selected = _Destination.home;
-            _isSearching = false;
-            _isSearchingGenerals = false;
-            _isSearchingCodex = false;
-            _librarySearchNotifier.value = '';
-            _generalsSearchNotifier.value = '';
-            _codexSearchNotifier.value = '';
-            _searchController.clear();
-            _generalsSearchController.clear();
-            _codexSearchController.clear();
           });
           return;
         }
@@ -537,22 +478,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         appBar: (_selected == _Destination.discover && !_scannerShowsNavBar)
             ? null
             : AppBar(
-                title: _buildAppBarTitle(),
+                title: Text(_getAppBarTitle()),
                 actions: [
-                  // ── Codex: search icon
-                  if (_selected == _Destination.codex)
-                    IconButton(
-                      icon: Icon(_isSearchingCodex ? Icons.close : Icons.search),
-                      onPressed: () {
-                        setState(() {
-                          _isSearchingCodex = !_isSearchingCodex;
-                          if (!_isSearchingCodex) {
-                            _codexSearchNotifier.value = '';
-                            _codexSearchController.clear();
-                          }
-                        });
-                      },
-                    ),
+                  IconButton(
+                    tooltip: 'Search',
+                    icon: const Icon(Icons.search),
+                    onPressed: _openSearch,
+                  ),
 
                   // ── Codex: lang toggle
                   if (_selected == _Destination.codex)
@@ -570,36 +502,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                                 _codexLangNotifier.value = !_codexLangNotifier.value,
                           ),
                         );
-                      },
-                    ),
-
-                  // ── Generals: search
-                  if (_selected == _Destination.generals)
-                    IconButton(
-                      icon: Icon(_isSearchingGenerals ? Icons.close : Icons.search),
-                      onPressed: () {
-                        setState(() {
-                          _isSearchingGenerals = !_isSearchingGenerals;
-                          if (!_isSearchingGenerals) {
-                            _generalsSearchNotifier.value = '';
-                            _generalsSearchController.clear();
-                          }
-                        });
-                      },
-                    ),
-
-                  // ── Library: search
-                  if (_selected == _Destination.library)
-                    IconButton(
-                      icon: Icon(_isSearching ? Icons.close : Icons.search),
-                      onPressed: () {
-                        setState(() {
-                          _isSearching = !_isSearching;
-                          if (!_isSearching) {
-                            _librarySearchNotifier.value = '';
-                            _searchController.clear();
-                          }
-                        });
                       },
                     ),
 

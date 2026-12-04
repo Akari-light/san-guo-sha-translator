@@ -162,8 +162,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   sliver: SliverGrid(
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 156,
                       childAspectRatio: 0.716, // SGS card ratio: 63mm / 88mm = 0.716
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,

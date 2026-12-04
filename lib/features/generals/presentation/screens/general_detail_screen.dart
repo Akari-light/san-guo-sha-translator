@@ -21,12 +21,14 @@ import '../../../reference/presentation/widgets/reference_text.dart';
 class GeneralDetailScreen extends StatefulWidget {
   final GeneralCard card;
   final String? initialSkinId;
+  final int? initialSkillIndex;
   final void Function(String libraryCardId)? onLibraryCardTap;
 
   const GeneralDetailScreen({
     super.key,
     required this.card,
     this.initialSkinId,
+    this.initialSkillIndex,
     this.onLibraryCardTap,
   });
 
@@ -57,6 +59,8 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
   List<ResolvedReference> _refsCn = [];
   bool _refsLoading = true;
 
+  final _initialSkillKey = GlobalKey();
+
   //  Skills/FAQ tab controller
   late TabController _tabController;
 
@@ -67,6 +71,12 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
     _pendingInitialSkinId = widget.initialSkinId;
     _tabController = TabController(length: 2, vsync: this);
     _loadAll();
+    if (widget.initialSkillIndex != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final skillContext = _initialSkillKey.currentContext;
+        if (skillContext != null) Scrollable.ensureVisible(skillContext, alignment: 0.08);
+      });
+    }
   }
 
   @override
@@ -413,10 +423,12 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
               builder: (context, _) {
                 if (_tabController.index == 0) {
                   return Column(
-                    children: card.skills
+                    children: card.skills.indexed
                         .map(
-                          (s) => _SkillCard(
-                            skill: s,
+                          (item) => _SkillCard(
+                            key: card.id == widget.card.id && item.$1 == widget.initialSkillIndex
+                                ? _initialSkillKey : null,
+                            skill: item.$2,
                             isEnglish: _isEnglish,
                             isDark: isDark,
                             theme: theme,
@@ -1538,6 +1550,7 @@ class _SkillCard extends StatefulWidget {
   final ThemeData theme;
 
   const _SkillCard({
+    super.key,
     required this.skill,
     required this.isEnglish,
     required this.isDark,
