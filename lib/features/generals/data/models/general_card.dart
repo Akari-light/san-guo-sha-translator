@@ -41,8 +41,6 @@ class GeneralCard {
 
   factory GeneralCard.fromJson(
     Map<String, dynamic> json,
-    // skillMap retained for API compatibility but is no longer used —
-    // skills are now stored as inline objects in each general's JSON entry.
     Map<String, SkillDTO> skillMap,
   ) {
     final rawSkills = json['skills'] as List? ?? [];
@@ -59,16 +57,12 @@ class GeneralCard {
       traitsCn: List<String>.from(json['traits_cn'] ?? []),
       traitsEn: List<String>.from(json['traits_en'] ?? []),
       expansion: Expansion.fromString(json['expansion'] as String),
-      // Skills are inline objects — parse each one directly.
-      // Entries that are plain strings (legacy skill IDs) are looked up in
-      // skillMap as a fallback so older data files don't break.
+      // Expansions can reference the shared skill registry or embed a skill.
       skills: rawSkills
           .map<SkillDTO?>((entry) {
             if (entry is Map<String, dynamic>) {
-              // Inline skill object — preferred format
               return SkillDTO.fromJson('inline', entry);
             } else if (entry is String) {
-              // Legacy: skill ID string referencing skills.json
               return skillMap[entry];
             }
             return null;

@@ -87,11 +87,10 @@ class ImageEmbeddingMatcher {
           ? String.fromCharCodes(byteView.sublist(0, 4))
           : '';
 
-      if (prefix == _bundleMagic) {
-        _loadVersionedBundle(data);
-      } else {
-        _loadLegacyBundle(data);
+      if (prefix != _bundleMagic) {
+        throw const FormatException('Invalid embedding bundle header');
       }
+      _loadVersionedBundle(data);
 
       _debugLog(
         '[Embedding] Loaded ${_referenceEntries.length} references '
@@ -155,34 +154,6 @@ class ImageEmbeddingMatcher {
     _interpreter?.close();
     _interpreter = null;
     _modelLoaded = false;
-  }
-
-  void _loadLegacyBundle(ByteData data) {
-    final bytes = data.buffer.asByteData(data.offsetInBytes, data.lengthInBytes);
-    var offset = 0;
-    final count = bytes.getUint32(offset, Endian.little);
-    offset += 4;
-
-    for (var i = 0; i < count; i++) {
-      final idLen = bytes.getUint32(offset, Endian.little);
-      offset += 4;
-      final idBytes = data.buffer.asUint8List(data.offsetInBytes + offset, idLen);
-      final id = String.fromCharCodes(idBytes);
-      offset += idLen;
-
-      final embedding = Float32List(_embeddingDim);
-      for (var j = 0; j < _embeddingDim; j++) {
-        embedding[j] = bytes.getFloat32(offset, Endian.little);
-        offset += 4;
-      }
-
-      _registerReference(ReferenceEmbeddingEntry(
-        referenceId: id,
-        logicalCardId: id,
-        type: ReferenceEmbeddingType.canonical,
-        embedding: embedding,
-      ));
-    }
   }
 
   void _loadVersionedBundle(ByteData data) {
