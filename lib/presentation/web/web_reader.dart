@@ -23,6 +23,7 @@ class WebReader extends StatefulWidget {
     required this.location,
     this.onBack,
     this.onSkill,
+    this.onEdition,
     this.onRuleIndex,
     this.toolbarActions = const [],
   });
@@ -30,6 +31,7 @@ class WebReader extends StatefulWidget {
   final WebLocation location;
   final VoidCallback? onBack;
   final ValueChanged<int>? onSkill;
+  final ValueChanged<String>? onEdition;
   final void Function(CodexEntryDTO, bool)? onRuleIndex;
   final List<Widget> toolbarActions;
 
@@ -43,6 +45,10 @@ class _WebReaderState extends State<WebReader> {
   final _skillKeys = <int, GlobalKey>{};
   int? _lastTarget;
   bool _jumped = false;
+  bool _bilingual = false;
+  bool _showTerms = false;
+  GeneralCard? _compare;
+  late final _allGenerals = GeneralLoader().getGenerals();
   bool get _chinese => context.chinese;
 
   Future<Object?> _load() async {
@@ -454,40 +460,256 @@ class _WebReaderState extends State<WebReader> {
       image: card.imagePath,
       accent: AppTheme.factionColor(card.faction),
     ),
-    if (card.skills.isNotEmpty) _heading(context.tr('Skills')),
-    if (card.skills.length > 3 && widget.onSkill != null)
-      Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Wrap(
-          spacing: 7,
-          runSpacing: 3,
+    _readerTools(card),
+    if (_compare case final other?) _comparison(card, other),
+    if (_showTerms)
+      _terms(card)
+    else ...[
+      if (card.skills.isNotEmpty) _heading(context.tr('Skills')),
+      if (card.skills.length > 3 && widget.onSkill != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Wrap(
+            spacing: 7,
+            runSpacing: 3,
+            children: [
+              for (final (index, skill) in card.skills.indexed)
+                ActionChip(
+                  label: Text(_text(skill.nameEn, skill.nameCn)),
+                  onPressed: () {
+                    if (index == widget.location.skillIndex) {
+                      _jumped = false;
+                      _revealSkill(card);
+                    } else {
+                      widget.onSkill!(index);
+                    }
+                  },
+                ),
+            ],
+          ),
+        ),
+      for (final (index, _) in card.skills.indexed) _skill(card, index),
+      if (card.referenceTokens.isNotEmpty) ...[
+        _heading(context.tr('Tokens')),
+        for (final token in card.referenceTokens)
+          Text(
+            _text(token['name_en'] ?? '', token['name_cn'] ?? ''),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+      ],
+      ..._faq(card.faq),
+    ],
+  ];
+
+  Widget _readerTools(GeneralCard card) => FutureBuilder<List<GeneralCard>>(
+    future: _allGenerals,
+    builder: (context, snapshot) {
+      final editions = (snapshot.data ?? <GeneralCard>[])
+          .where(
+            (other) =>
+                card.standardId.isNotEmpty &&
+                other.standardId == card.standardId,
+          )
+          .toList();
+      return Padding(
+        padding: const EdgeInsets.only(top: 16, bottom: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (index, skill) in card.skills.indexed)
-              ActionChip(
-                label: Text(_text(skill.nameEn, skill.nameCn)),
-                onPressed: () {
-                  if (index == widget.location.skillIndex) {
-                    _jumped = false;
-                    _revealSkill(card);
-                  } else {
-                    widget.onSkill!(index);
-                  }
+            if (editions.length > 1) ...[
+              Text(
+                _chinese ? '选择版本' : 'Rules version',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                initialValue: card.id,
+                isExpanded: true,
+                decoration: const InputDecoration(isDense: true),
+                items: [
+                  for (final edition in editions)
+                    DropdownMenuItem(
+                      value: edition.id,
+                      child: Text(
+                        '${context.name(edition.expansion.labelEn, edition.expansion.labelCn)} · ${context.name(edition.nameEn, edition.nameCn)} · ${edition.id}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (id) {
+                  if (id != null && id != card.id) widget.onEdition?.call(id);
                 },
               ),
+              TextButton.icon(
+                onPressed: () async {
+                  final id = await showDialog<String>(
+                    context: context,
+                    builder: (context) => SimpleDialog(
+                      title: Text(_chinese ? '选择对比版本' : 'Compare editions'),
+                      children: [
+                        for (final edition in editions.where(
+                          (e) => e.id != card.id,
+                        ))
+                          SimpleDialogOption(
+                            onPressed: () => Navigator.pop(context, edition.id),
+                            child: Text(
+                              '${context.name(edition.expansion.labelEn, edition.expansion.labelCn)} · ${context.name(edition.nameEn, edition.nameCn)} · ${edition.id}',
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                  if (mounted && id != null) {
+                    setState(
+                      () => _compare = editions.firstWhere((e) => e.id == id),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.compare_arrows),
+                label: Text(_chinese ? '对比版本' : 'Compare editions'),
+              ),
+            ],
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                FilterChip(
+                  label: Text(_chinese ? '双语' : 'Bilingual'),
+                  selected: _bilingual,
+                  onSelected: (value) => setState(() => _bilingual = value),
+                ),
+                ChoiceChip(
+                  label: Text(_chinese ? '技能' : 'Skills'),
+                  selected: !_showTerms,
+                  onSelected: (_) => setState(() => _showTerms = false),
+                ),
+                ChoiceChip(
+                  label: Text(_chinese ? '游戏术语' : 'Game terms'),
+                  selected: _showTerms,
+                  onSelected: (_) => setState(() => _showTerms = true),
+                ),
+              ],
+            ),
           ],
         ),
-      ),
-    for (final (index, _) in card.skills.indexed) _skill(card, index),
-    if (card.referenceTokens.isNotEmpty) ...[
-      _heading(context.tr('Tokens')),
-      for (final token in card.referenceTokens)
-        Text(
-          _text(token['name_en'] ?? '', token['name_cn'] ?? ''),
-          style: Theme.of(context).textTheme.titleSmall,
+      );
+    },
+  );
+
+  Widget _comparison(GeneralCard card, GeneralCard other) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _chinese ? '版本对比' : 'Edition comparison',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            IconButton(
+              tooltip: context.tr('Close'),
+              onPressed: () => setState(() => _compare = null),
+              icon: const Icon(Icons.close),
+            ),
+          ],
         ),
-    ],
-    ..._faq(card.faq),
-  ];
+        LayoutBuilder(
+          builder: (context, size) {
+            Widget column(GeneralCard edition) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${context.name(edition.expansion.labelEn, edition.expansion.labelCn)} · ${edition.id}',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                for (final skill in edition.skills) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _text(skill.nameEn, skill.nameCn),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  _body(_text(skill.descriptionEn, skill.descriptionCn)),
+                  if (_bilingual)
+                    _body(_chinese ? skill.descriptionEn : skill.descriptionCn),
+                ],
+              ],
+            );
+            return size.maxWidth >= 600
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: column(card)),
+                      const SizedBox(width: 20),
+                      Expanded(child: column(other)),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      column(card),
+                      const Divider(height: 32),
+                      column(other),
+                    ],
+                  );
+          },
+        ),
+        const Divider(height: 24),
+      ],
+    ),
+  );
+
+  Widget _terms(GeneralCard card) => _termList(
+    ResolverService().resolveGeneralSkills(card.skills, isChinese: _chinese),
+  );
+
+  Widget _libraryTerms(LibraryDTO card) => _termList(
+    ResolverService().resolveLibraryEffects(
+      _chinese ? card.effectCn : card.effectEn,
+      isChinese: _chinese,
+    ),
+  );
+
+  Widget _termList(Future<List<ResolvedReference>> future) =>
+      FutureBuilder<List<ResolvedReference>>(
+        future: future,
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            if (snapshot.hasError)
+              return const WebLabel('Reference unavailable.');
+            return const LinearProgressIndicator();
+          }
+          if (snapshot.data!.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text(_chinese ? '没有相关术语。' : 'No referenced terms.'),
+            );
+          }
+          return Column(
+            children: [
+              for (final ref in snapshot.data!)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(context.name(ref.nameEn, ref.nameCn)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openReference(
+                    ref.type == ReferenceType.skill
+                        ? '〖${context.name(ref.nameEn, ref.nameCn)}〗'
+                        : ref.type == ReferenceType.token
+                        ? '「${context.name(ref.nameEn, ref.nameCn)}」'
+                        : _chinese
+                        ? '【${ref.nameCn}】'
+                        : '[${ref.nameEn}]',
+                    _chinese,
+                    null,
+                  ),
+                ),
+            ],
+          );
+        },
+      );
 
   Widget _skill(GeneralCard card, int index) {
     final skill = card.skills[index];
@@ -558,6 +780,13 @@ class _WebReaderState extends State<WebReader> {
         ),
         const SizedBox(height: 7),
         _body(_text(skill.descriptionEn, skill.descriptionCn), general: card),
+        if (_bilingual &&
+            skill.descriptionEn.isNotEmpty &&
+            skill.descriptionCn.isNotEmpty)
+          _body(
+            _chinese ? skill.descriptionEn : skill.descriptionCn,
+            general: card,
+          ),
         const SizedBox(height: 16),
       ],
     );
@@ -578,15 +807,45 @@ class _WebReaderState extends State<WebReader> {
         Theme.of(context).brightness == Brightness.dark,
       ),
     ),
-    _heading(_chinese ? '效果' : 'Effect'),
-    const Divider(height: 1),
-    const SizedBox(height: 13),
-    for (final effect
-        in _chinese && card.effectCn.isNotEmpty || card.effectEn.isEmpty
-            ? card.effectCn
-            : card.effectEn)
-      _body(effect, references: true),
-    ..._faq(card.faq),
+    Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          FilterChip(
+            label: Text(_chinese ? '双语' : 'Bilingual'),
+            selected: _bilingual,
+            onSelected: (value) => setState(() => _bilingual = value),
+          ),
+          ChoiceChip(
+            label: Text(_chinese ? '效果' : 'Effect'),
+            selected: !_showTerms,
+            onSelected: (_) => setState(() => _showTerms = false),
+          ),
+          ChoiceChip(
+            label: Text(_chinese ? '游戏术语' : 'Game terms'),
+            selected: _showTerms,
+            onSelected: (_) => setState(() => _showTerms = true),
+          ),
+        ],
+      ),
+    ),
+    if (_showTerms)
+      _libraryTerms(card)
+    else ...[
+      _heading(_chinese ? '效果' : 'Effect'),
+      const Divider(height: 1),
+      const SizedBox(height: 13),
+      for (final effect
+          in _chinese && card.effectCn.isNotEmpty || card.effectEn.isEmpty
+              ? card.effectCn
+              : card.effectEn)
+        _body(effect, references: true),
+      if (_bilingual)
+        for (final effect in _chinese ? card.effectEn : card.effectCn)
+          _body(effect, references: true),
+      ..._faq(card.faq),
+    ],
   ];
 
   List<Widget> _faq(List<Map<String, String>> entries) => [
@@ -607,7 +866,11 @@ class _WebReaderState extends State<WebReader> {
           _text(entry['q_en'] ?? '', entry['q_cn'] ?? ''),
           style: Theme.of(context).textTheme.titleSmall?.copyWith(height: 1.35),
         ),
-        children: [_body(_text(entry['a_en'] ?? '', entry['a_cn'] ?? ''))],
+        children: [
+          _body(_text(entry['a_en'] ?? '', entry['a_cn'] ?? '')),
+          if (_bilingual)
+            _body(_chinese ? entry['a_en'] ?? '' : entry['a_cn'] ?? ''),
+        ],
       ),
     ],
   ];

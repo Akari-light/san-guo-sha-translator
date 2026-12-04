@@ -314,6 +314,7 @@ class _WorkspaceState extends State<_Workspace> {
       _codexJump.value = (rule: rule, chapterOnly: chapterOnly);
       _navigate(WebSection.codex);
     },
+    onEdition: (id) => _entry(location.section, SearchCategory.generals, id),
     onSkill: (index) => _entry(
       location.section,
       location.category!,
