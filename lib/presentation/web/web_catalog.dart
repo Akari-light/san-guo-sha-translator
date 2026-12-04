@@ -10,6 +10,7 @@ import '../../features/library/data/models/library_dto.dart';
 import '../../features/library/data/repository/library_loader.dart';
 import '../../features/library/domain/library_filter.dart';
 import '../../features/search/domain/reference_search_index.dart';
+import 'web_language.dart';
 import 'web_style.dart';
 
 typedef _GalleryItem = ({
@@ -116,7 +117,10 @@ class _WebCatalogState extends State<WebCatalog> {
             chinese: card.nameCn,
             image: card.imagePath,
             group: card.faction,
-            detail: card.expansion.labelEn,
+            detail: context.name(
+              card.expansion.labelEn,
+              card.expansion.labelCn,
+            ),
           ),
       ];
     }
@@ -165,7 +169,7 @@ class _WebCatalogState extends State<WebCatalog> {
         return Center(
           child: TextButton(
             onPressed: () => setState(() => _items = _load()),
-            child: const Text('Could not load the catalog. Retry'),
+            child: const WebLabel('Could not load the catalog. Retry'),
           ),
         );
       }
@@ -180,7 +184,9 @@ class _WebCatalogState extends State<WebCatalog> {
             if (visible.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: Text('No entries match these filters.')),
+                child: Center(
+                  child: WebLabel('No entries match these filters.'),
+                ),
               )
             else
               SliverLayoutBuilder(
@@ -225,7 +231,7 @@ class _WebCatalogState extends State<WebCatalog> {
             children: [
               Expanded(
                 child: Text(
-                  _generals ? 'Generals' : 'Library',
+                  context.tr(_generals ? 'Generals' : 'Library'),
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
@@ -236,7 +242,7 @@ class _WebCatalogState extends State<WebCatalog> {
                     _expansions.clear();
                     _subtypes.clear();
                   }),
-                  child: const Text('Clear filters'),
+                  child: const WebLabel('Clear filters'),
                 ),
             ],
           ),
@@ -279,7 +285,7 @@ class _WebCatalogState extends State<WebCatalog> {
                   expansionOptions.contains,
                 ))
                   _chip(
-                    expansion.labelEn,
+                    context.name(expansion.labelEn, expansion.labelCn),
                     _expansions.contains(expansion),
                     () => _change(() => _toggle(_expansions, expansion)),
                   ),
@@ -319,7 +325,9 @@ class _WebCatalogState extends State<WebCatalog> {
           Semantics(
             liveRegion: true,
             child: Text(
-              '$count ${_generals ? 'generals' : 'cards'}',
+              context.chinese
+                  ? '$count ${_generals ? '名武将' : '张卡牌'}'
+                  : '$count ${_generals ? 'generals' : 'cards'}',
               style: Theme.of(context).textTheme.labelMedium,
             ),
           ),
@@ -337,7 +345,10 @@ class _WebCatalogState extends State<WebCatalog> {
   }) {
     final colors = Theme.of(context).colorScheme;
     return FilterChip(
-      label: Text(label, semanticsLabel: semantics),
+      label: Text(
+        context.tr(label),
+        semanticsLabel: semantics == null ? null : context.tr(semantics),
+      ),
       selected: selected,
       showCheckmark: false,
       avatar: accent == null
@@ -361,7 +372,7 @@ class _WebCatalogState extends State<WebCatalog> {
     return ChoiceChip(
       selected: active,
       showCheckmark: false,
-      label: Text(label),
+      label: Text(context.tr(label)),
       avatar: active && sort != _Sort.defaultOrder
           ? Icon(icon, size: 14)
           : null,
@@ -486,7 +497,7 @@ class _FilterRow extends StatelessWidget {
           ? Wrap(spacing: 7, runSpacing: 1, children: children)
           : _ScrollableOptions(children: children);
       final heading = Text(
-        label,
+        context.tr(label),
         style: Theme.of(context).textTheme.labelMedium,
       );
       return Padding(
@@ -568,7 +579,7 @@ class _ScrollableOptionsState extends State<_ScrollableOptions> {
       ),
       if (_more || !_atStart)
         IconButton(
-          tooltip: _more ? 'More options' : 'First options',
+          tooltip: context.tr(_more ? 'More options' : 'First options'),
           onPressed: () => _scroll.animateTo(
             _more
                 ? (_scroll.offset + 180).clamp(

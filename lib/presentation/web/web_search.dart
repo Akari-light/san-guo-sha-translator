@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../features/search/domain/reference_search_index.dart';
 import '../../reference_search_catalog.dart';
+import 'web_language.dart';
 import 'web_style.dart';
 
 class WebSearchController extends ChangeNotifier {
@@ -117,14 +118,14 @@ class WebSearchField extends StatelessWidget {
         focusNode: search.focus,
         autofocus: autofocus,
         decoration: InputDecoration(
-          hintText: hint,
+          hintText: context.tr(hint),
           prefixIcon: const Icon(Icons.search),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
           suffixIcon: search.field.text.isEmpty
               ? null
               : IconButton(
-                  tooltip: 'Clear search',
+                  tooltip: context.tr('Clear search'),
                   onPressed: () {
                     search.field.clear();
                     search.update();
@@ -185,7 +186,7 @@ class _WebSearchResultsState extends State<WebSearchResults> {
             'Search',
             subtitle: search.field.text.trim().isEmpty
                 ? 'Use English, Chinese, pinyin, or an ID.'
-                : '${search.results.length} results',
+                : context.results(search.results.length),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -195,7 +196,7 @@ class _WebSearchResultsState extends State<WebSearchResults> {
               children: [
                 for (final category in SearchCategory.values)
                   FilterChip(
-                    label: Text(category.label),
+                    label: Text(context.tr(category.label)),
                     selected: search.scope.contains(category),
                     onSelected: (enabled) {
                       enabled
@@ -220,7 +221,7 @@ class _WebSearchResultsState extends State<WebSearchResults> {
       return Center(
         child: TextButton(
           onPressed: search.load,
-          child: const Text('Could not load search. Retry'),
+          child: const WebLabel('Could not load search. Retry'),
         ),
       );
     }
@@ -261,15 +262,14 @@ class _WebSearchResultsState extends State<WebSearchResults> {
               child: WebArtwork(entry.image),
             ),
             title: Text(
-              entry.english.isEmpty ? entry.chinese : entry.english,
+              context.name(entry.english, entry.chinese),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
               [
-                entry.chinese,
                 entry.detail,
-                entry.category.label,
+                context.tr(entry.category.label),
               ].where((part) => part.isNotEmpty).join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

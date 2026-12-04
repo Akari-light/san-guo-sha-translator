@@ -6,6 +6,7 @@ import '../../core/services/home_service.dart';
 import '../../features/game_session/application/game_session_controller.dart';
 import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
+import 'web_language.dart';
 import 'web_style.dart';
 
 class WebHome extends StatefulWidget {
@@ -78,7 +79,7 @@ class _WebHomeState extends State<WebHome> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'San Guo Sha',
+                    context.tr('San Guo Sha'),
                     style: Theme.of(context).textTheme.displaySmall?.copyWith(
                       fontSize: wide ? 55 : 37,
                     ),
@@ -133,7 +134,7 @@ class _WebHomeState extends State<WebHome> {
           action: snapshot.data?.isNotEmpty == true
               ? TextButton(
                   onPressed: _home.clearRecentlyViewed,
-                  child: const Text('Clear'),
+                  child: const WebLabel('Clear'),
                 )
               : null,
         ),
@@ -155,7 +156,10 @@ class _WebHomeState extends State<WebHome> {
       Row(
         children: [
           Expanded(
-            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            child: Text(
+              context.tr(title),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
           ),
           ?action,
         ],
@@ -168,13 +172,13 @@ class _WebHomeState extends State<WebHome> {
           alignment: Alignment.centerLeft,
           child: TextButton(
             onPressed: retry,
-            child: const Text('Could not load references. Retry'),
+            child: const WebLabel('Could not load references. Retry'),
           ),
         )
       else if (cards.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text(empty),
+          child: Text(context.tr(empty)),
         )
       else
         LayoutBuilder(
@@ -198,8 +202,8 @@ class _WebHomeState extends State<WebHome> {
   Widget _row(RecentlyViewedCard card, {String? player}) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
     leading: SizedBox(width: 38, height: 50, child: WebArtwork(card.imagePath)),
-    title: Text(card.nameEn),
-    subtitle: Text([card.nameCn, ?player].join(' · ')),
+    title: Text(context.name(card.nameEn, card.nameCn)),
+    subtitle: player == null ? null : Text(player),
     trailing: const Icon(Icons.arrow_outward, size: 16),
     onTap: player != null
         ? () => widget.onInPlay(card.id)
@@ -220,14 +224,14 @@ class _WebHomeState extends State<WebHome> {
             children: [
               Expanded(
                 child: Text(
-                  'In play',
+                  context.tr('In play'),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
               TextButton.icon(
                 onPressed: widget.onRoom,
                 icon: const Icon(Icons.groups_outlined),
-                label: Text('Room ${room.roomCode}'),
+                label: Text(context.roomCode(room.roomCode)),
               ),
             ],
           ),
@@ -239,7 +243,7 @@ class _WebHomeState extends State<WebHome> {
                 return const LinearProgressIndicator();
               }
               if (snapshot.hasError) {
-                return const Text('Could not load the room’s generals.');
+                return const WebLabel('Could not load the room’s generals.');
               }
               final cards = {
                 for (final card in snapshot.data ?? []) card.id: card,
@@ -248,7 +252,7 @@ class _WebHomeState extends State<WebHome> {
                 (player) => cards.containsKey(player.generalId),
               );
               if (assigned.isEmpty) {
-                return const Text('No generals selected yet.');
+                return const WebLabel('No generals selected yet.');
               }
               return LayoutBuilder(
                 builder: (context, size) {

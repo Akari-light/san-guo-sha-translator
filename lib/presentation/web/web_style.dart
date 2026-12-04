@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'web_language.dart';
+
 import '../../core/theme/app_theme.dart';
 
 ThemeData webTheme(Brightness brightness) {
@@ -100,7 +102,10 @@ class WebPaneTitle extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          context.tr(title),
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         if (subtitle != null) Text(subtitle!),
       ],
     ),

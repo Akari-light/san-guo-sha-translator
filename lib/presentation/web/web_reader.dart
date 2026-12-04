@@ -11,6 +11,7 @@ import '../../features/library/data/models/library_dto.dart';
 import '../../features/library/data/repository/library_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import '../shared/codex_rule_block_widget.dart';
+import 'web_language.dart';
 import 'web_navigation.dart';
 import 'web_style.dart';
 
@@ -33,7 +34,7 @@ class WebReader extends StatefulWidget {
 class _WebReaderState extends State<WebReader> {
   late Future<Object?> _entry = _load();
   final _scroll = ScrollController();
-  bool _chinese = false;
+  bool get _chinese => context.chinese;
 
   Future<Object?> _load() async {
     final id = widget.location.id!;
@@ -78,14 +79,9 @@ class _WebReaderState extends State<WebReader> {
                       TextButton.icon(
                         onPressed: widget.onBack,
                         icon: const Icon(Icons.arrow_back, size: 18),
-                        label: const Text('Back'),
+                        label: const WebLabel('Back'),
                       ),
                     const Spacer(),
-                    if (entry != null)
-                      TextButton(
-                        onPressed: () => setState(() => _chinese = !_chinese),
-                        child: Text(_chinese ? 'English' : '中文'),
-                      ),
                     if (entry is GeneralCard || entry is LibraryDTO)
                       _PinButton(
                         id: widget.location.id!,
@@ -105,11 +101,13 @@ class _WebReaderState extends State<WebReader> {
                   _ when snapshot.hasError => Center(
                     child: TextButton(
                       onPressed: () => setState(() => _entry = _load()),
-                      child: const Text('Could not load this reference. Retry'),
+                      child: const WebLabel(
+                        'Could not load this reference. Retry',
+                      ),
                     ),
                   ),
                   _ when entry == null => const Center(
-                    child: Text('Reference unavailable.'),
+                    child: WebLabel('Reference unavailable.'),
                   ),
                   _ => Scrollbar(
                     controller: _scroll,
@@ -180,7 +178,7 @@ class _WebReaderState extends State<WebReader> {
                 width: width,
                 height: width * 880 / 630,
                 child: Tooltip(
-                  message: 'View full artwork',
+                  message: context.tr('View full artwork'),
                   child: Material(
                     clipBehavior: Clip.antiAlias,
                     borderRadius: BorderRadius.circular(10),
@@ -229,8 +227,6 @@ class _WebReaderState extends State<WebReader> {
               Text(meta, style: text.labelMedium),
               const SizedBox(height: 3),
               Text(_text(en, cn), style: text.headlineSmall),
-              if (en.isNotEmpty && cn.isNotEmpty)
-                Text(_chinese ? en : cn, style: text.titleMedium),
             ],
           ),
         ),
@@ -248,7 +244,11 @@ class _WebReaderState extends State<WebReader> {
       _header(
         card.nameEn,
         card.nameCn,
-        [card.faction, card.expansion.labelEn, '${card.health} HP'].join(' · '),
+        [
+          context.name(card.faction, card.factionCn),
+          context.name(card.expansion.labelEn, card.expansion.labelCn),
+          _chinese ? '${card.health} 点体力' : '${card.health} HP',
+        ].join(' · '),
         image: card.imagePath,
       ),
       if (card.skills.isNotEmpty) _heading(_chinese ? '技能' : 'Skills'),
@@ -272,10 +272,7 @@ class _WebReaderState extends State<WebReader> {
     final skill = card.skills[index];
     final theme = Theme.of(context);
     final kind = _chinese ? skill.skillType.labelCn : skill.skillType.labelEn;
-    final details = [
-      if (!_chinese && skill.nameCn.isNotEmpty) skill.nameCn,
-      if (kind.isNotEmpty) kind,
-    ].join(' · ');
+    final details = [if (kind.isNotEmpty) kind].join(' · ');
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: EdgeInsets.all(highlighted ? 12 : 0),
@@ -322,7 +319,8 @@ class _WebReaderState extends State<WebReader> {
       card.nameCn,
       [
         _text(card.categoryEn, card.categoryCn),
-        if (card.range case final range?) 'Range $range',
+        if (card.range case final range?)
+          _chinese ? '攻击范围 $range' : 'Range $range',
       ].join(' · '),
       image: card.imagePath,
     ),
@@ -407,9 +405,9 @@ class _PinButtonState extends State<_PinButton> {
     }
   }
 
-  void _showError() => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(const SnackBar(content: Text('Could not update the pin.')));
+  void _showError() => ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: WebLabel('Could not update the pin.')),
+  );
 
   Future<void> _toggle() async {
     setState(() => _saving = true);
@@ -425,7 +423,7 @@ class _PinButtonState extends State<_PinButton> {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    tooltip: _pinned == true ? 'Unpin' : 'Pin to Home',
+    tooltip: context.tr(_pinned == true ? 'Unpin' : 'Pin to Home'),
     onPressed: _saving || _pinned == null ? null : _toggle,
     icon: Icon(_pinned == true ? Icons.push_pin : Icons.push_pin_outlined),
   );
@@ -497,24 +495,24 @@ class _ArtworkViewerState extends State<_ArtworkViewer> {
                         ),
                         IconButton(
                           onPressed: () => _zoom(.8, viewport),
-                          tooltip: 'Zoom out',
+                          tooltip: context.tr('Zoom out'),
                           icon: const Icon(Icons.zoom_out),
                         ),
                         IconButton(
                           onPressed: () =>
                               _transform.value = Matrix4.identity(),
-                          tooltip: 'Reset zoom',
+                          tooltip: context.tr('Reset zoom'),
                           icon: const Icon(Icons.fit_screen),
                         ),
                         IconButton(
                           onPressed: () => _zoom(1.25, viewport),
-                          tooltip: 'Zoom in',
+                          tooltip: context.tr('Zoom in'),
                           icon: const Icon(Icons.zoom_in),
                         ),
                         IconButton(
                           autofocus: true,
                           onPressed: () => Navigator.of(context).pop(),
-                          tooltip: 'Close artwork',
+                          tooltip: context.tr('Close artwork'),
                           icon: const Icon(Icons.close),
                         ),
                       ],

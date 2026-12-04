@@ -1,0 +1,145 @@
+import 'package:flutter/material.dart';
+
+extension WebLanguage on BuildContext {
+  bool get chinese => Localizations.localeOf(this).languageCode == 'zh';
+
+  String tr(String english) => chinese ? _chinese[english] ?? english : english;
+
+  String name(String english, String chineseName) =>
+      chinese && chineseName.isNotEmpty || english.isEmpty
+      ? chineseName
+      : english;
+
+  String results(int count) => chinese ? '$count 条结果' : '$count results';
+  String roomCode(String code) => chinese ? '房间 $code' : 'Room $code';
+  String playerCount(int count) =>
+      chinese ? '$count 位玩家' : '$count ${count == 1 ? 'player' : 'players'}';
+}
+
+class WebLabel extends StatelessWidget {
+  const WebLabel(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(context.tr(label));
+}
+
+const _chinese = {
+  'Home': '首页',
+  'Generals': '武将',
+  'Library': '牌库',
+  'Codex': '规则集',
+  'Room': '房间',
+  'Search': '搜索',
+  'Appearance': '外观',
+  'System': '跟随系统',
+  'Light': '浅色',
+  'Dark': '深色',
+  'Active room': '房间进行中',
+  'Room (active)': '房间进行中',
+  'Build information': '版本信息',
+  'Search cards, generals, skills, and rules': '搜索卡牌、武将、技能及规则',
+  'Clear search': '清除搜索',
+  'Could not load search. Retry': '无法加载搜索。重试',
+  'Could not load the rules. Retry': '无法加载规则。重试',
+  'Could not load the catalog. Retry': '无法加载图鉴。重试',
+  'Could not load this reference. Retry': '无法加载条目。重试',
+  'Reference unavailable.': '条目暂不可用。',
+  'Select an entry to read its translation.': '选择条目以查看规则或译文。',
+  'No entries match these filters.': '没有符合筛选条件的条目。',
+  'No rules matched.': '未找到匹配的规则。',
+  'Find a rule': '查找规则',
+  'Quick links': '常用规则',
+  'Setup': '准备',
+  'Glossary': '术语',
+  'Flow': '流程',
+  'Rules': '规则',
+  'Sections': '返回章节目录',
+  'Cards': '卡牌',
+  'Skills': '技能',
+  'Tokens': '标记',
+  'All': '全部',
+  'Faction': '势力',
+  'Expansion': '扩展包',
+  'Category': '类别',
+  'Subtype': '子类别',
+  'Sort': '排序',
+  'Default': '默认',
+  'Name': '名称',
+  'Card ID': '卡牌编号',
+  'Power': '强度',
+  'Clear filters': '清除筛选',
+  'All factions': '所有势力',
+  'All categories': '所有类别',
+  'All expansions': '所有扩展包',
+  'All subtypes': '所有子类别',
+  'More options': '更多选项',
+  'First options': '返回首项',
+  'Wei': '魏',
+  'Shu': '蜀',
+  'Wu': '吴',
+  'Qun': '群',
+  'God': '神',
+  'Utilities': '辅助牌',
+  'Basic': '基本牌',
+  'Tool': '锦囊牌',
+  'Weapon': '武器牌',
+  'Armor': '防具牌',
+  'Treasure': '宝物牌',
+  'Mount': '坐骑牌',
+  'Divine Treasury': '神兵宝物',
+  'Time-Delayed Tool': '延时锦囊牌',
+  'Non-Time-Delayed Tool': '普通锦囊牌',
+  'Back': '返回',
+  'Pin to Home': '固定到首页',
+  'Unpin': '取消固定',
+  'Could not update the pin.': '无法更新固定状态。',
+  'View full artwork': '查看卡图',
+  'Zoom out': '缩小',
+  'Reset zoom': '重置缩放',
+  'Zoom in': '放大',
+  'Close artwork': '关闭卡图',
+  'San Guo Sha': '三国杀',
+  'Pinned': '已固定',
+  'Recently viewed': '最近查看',
+  'Clear': '清空',
+  'Pin a card or general to keep it here.': '固定的卡牌和武将将在此显示。',
+  'Cards and generals you read will appear here.': '查看过的卡牌和武将将在此显示。',
+  'Could not load references. Retry': '无法加载收藏与历史。重试',
+  'Could not load the room’s generals.': '无法加载房间内的武将。',
+  'No generals selected yet.': '尚未选择武将。',
+  'In play': '登场武将',
+  'Browse generals': '浏览武将',
+  'Browse cards': '浏览卡牌',
+  'Retry': '重试',
+  'Rooms are unavailable on this server.': '此服务器暂不支持房间。',
+  'Join a room': '加入房间',
+  'Play together': '创建线上房间',
+  'Share the generals in play with everyone at the table.': '向同桌玩家共享登场武将。',
+  'Display name': '显示名称',
+  'Invite link': '邀请链接',
+  'Join room': '加入房间',
+  'Create room': '创建房间',
+  'Create a room instead': '改为创建房间',
+  'Use an invite link': '使用邀请链接',
+  'Choose my general': '选择我的武将',
+  'Invite': '邀请',
+  'Room options': '房间选项',
+  'Clear my general': '清除我的武将',
+  'Leave room': '退出房间',
+  'Choosing a general': '尚未选择武将',
+  'Coordinator': '房主',
+  'online': '在线',
+  'offline': '离线',
+  'away': '暂离',
+  'Invite players': '邀请玩家',
+  'Done': '完成',
+  'Invite link copied.': '已复制邀请链接。',
+  'Select the invite link to copy it.': '选中邀请链接以复制。',
+  'Copy invite link': '复制邀请链接',
+  'Leave this room?': '退出此房间？',
+  'Cancel': '取消',
+  'Name, pinyin, or ID': '名称、拼音或编号',
+  'Could not load generals. Retry': '无法加载武将。重试',
+  'No matching generals.': '未找到匹配的武将。',
+};

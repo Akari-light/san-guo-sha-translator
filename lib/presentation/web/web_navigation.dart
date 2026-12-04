@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'web_language.dart';
 
 import '../../features/search/domain/reference_search_index.dart';
 
@@ -125,6 +126,7 @@ class WebFrame extends StatelessWidget {
     required this.mode,
     required this.onTheme,
     required this.child,
+    required this.onLanguage,
     this.searchField,
     this.searchAction,
     this.roomActive = false,
@@ -135,6 +137,7 @@ class WebFrame extends StatelessWidget {
   final ThemeMode mode;
   final ValueChanged<ThemeMode> onTheme;
   final Widget child;
+  final VoidCallback onLanguage;
   final Widget? searchField;
   final VoidCallback? searchAction;
   final bool roomActive;
@@ -189,7 +192,7 @@ class WebFrame extends StatelessWidget {
                                       ),
                                     ),
                                     Text(
-                                      item.label,
+                                      context.tr(item.label),
                                       style: Theme.of(
                                         context,
                                       ).textTheme.labelSmall,
@@ -265,8 +268,8 @@ class WebFrame extends StatelessWidget {
                               if (narrow)
                                 IconButton(
                                   tooltip: roomActive
-                                      ? 'Room (active)'
-                                      : 'Room',
+                                      ? context.tr('Room (active)')
+                                      : context.tr('Room'),
                                   isSelected: section == WebSection.room,
                                   onPressed: () => onNavigate(WebSection.room),
                                   icon: Badge(
@@ -274,6 +277,21 @@ class WebFrame extends StatelessWidget {
                                     child: const Icon(Icons.groups_outlined),
                                   ),
                                 ),
+                              TextButton(
+                                onPressed: onLanguage,
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(44, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                ),
+                                child: Text(
+                                  context.chinese ? '中文' : 'EN',
+                                  semanticsLabel: context.chinese
+                                      ? '切换到英文'
+                                      : 'Switch to Chinese',
+                                ),
+                              ),
                               _Appearance(mode: mode, onTheme: onTheme),
                             ],
                           ),
@@ -337,7 +355,9 @@ class _SearchButton extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              narrow ? 'Search' : 'Search cards, generals, skills, and rules',
+              context.tr(
+                narrow ? 'Search' : 'Search cards, generals, skills, and rules',
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -368,7 +388,7 @@ class _Appearance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<ThemeMode>(
-    tooltip: 'Appearance',
+    tooltip: context.tr('Appearance'),
     icon: Icon(
       mode == ThemeMode.dark ? Icons.dark_mode_outlined : Icons.contrast,
     ),
@@ -382,7 +402,7 @@ class _Appearance extends StatelessWidget {
         CheckedPopupMenuItem(
           value: value,
           checked: mode == value,
-          child: Text(label),
+          child: Text(context.tr(label)),
         ),
     ],
   );
@@ -449,13 +469,13 @@ class _Navigation extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           leading: Icon(item.icon, size: 21),
-                          title: Text(item.label),
+                          title: Text(context.tr(item.label)),
                           trailing: item == WebSection.room && roomActive
                               ? Icon(
                                   Icons.circle,
                                   size: 8,
                                   color: colors.primary,
-                                  semanticLabel: 'Active room',
+                                  semanticLabel: context.tr('Active room'),
                                 )
                               : null,
                           selected: section == item,
@@ -465,8 +485,8 @@ class _Navigation extends StatelessWidget {
                         )
                       : IconButton(
                           tooltip: item == WebSection.room && roomActive
-                              ? 'Room (active)'
-                              : item.label,
+                              ? context.tr('Room (active)')
+                              : context.tr(item.label),
                           isSelected: section == item,
                           style: IconButton.styleFrom(
                             backgroundColor: section == item
@@ -479,7 +499,7 @@ class _Navigation extends StatelessWidget {
                 ),
               if (revision.isNotEmpty && channel != 'production')
                 IconButton(
-                  tooltip: 'Build information',
+                  tooltip: context.tr('Build information'),
                   icon: const Icon(Icons.info_outline),
                   onPressed: () => showAboutDialog(
                     context: context,

@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../features/codex/data/models/codex_entry_dto.dart';
 import '../../features/codex/data/repository/codex_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
+import 'web_language.dart';
 import 'web_search.dart';
 
 typedef _Section = ({String number, String english, String chinese});
@@ -91,7 +92,10 @@ class _WebCodexState extends State<WebCodex> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Codex', style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              context.tr('Codex'),
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
             const SizedBox(height: 13),
             WebSearchField(
               search: _search,
@@ -124,7 +128,7 @@ class _WebCodexState extends State<WebCodex> {
         return Center(
           child: TextButton(
             onPressed: () => setState(() => _rules = _load()),
-            child: const Text('Could not load the rules. Retry'),
+            child: const WebLabel('Could not load the rules. Retry'),
           ),
         );
       }
@@ -148,7 +152,7 @@ class _WebCodexState extends State<WebCodex> {
               children: [
                 for (final item in _chapters.entries)
                   ChoiceChip(
-                    label: Text(item.value),
+                    label: Text(context.tr(item.value)),
                     selected: _chapter == item.key,
                     showCheckmark: false,
                     onSelected: (_) => _browse(item.key, null),
@@ -169,7 +173,7 @@ class _WebCodexState extends State<WebCodex> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
                       child: Text(
-                        'Quick links',
+                        context.tr('Quick links'),
                         style: theme.textTheme.titleMedium,
                       ),
                     ),
@@ -183,13 +187,8 @@ class _WebCodexState extends State<WebCodex> {
                         ),
                         leading: _number(entry.key.number),
                         title: Text(
-                          entry.key.english.isEmpty
-                              ? entry.key.chinese
-                              : entry.key.english,
+                          context.name(entry.key.english, entry.key.chinese),
                         ),
-                        subtitle: entry.key.chinese.isEmpty
-                            ? null
-                            : Text(entry.key.chinese),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _browse(_chapter, entry.key),
                       ),
@@ -200,13 +199,13 @@ class _WebCodexState extends State<WebCodex> {
                         onPressed: () =>
                             _browse(_chapter, null, returning: true),
                         icon: const Icon(Icons.arrow_back, size: 17),
-                        label: const Text('Sections'),
+                        label: const WebLabel('Sections'),
                       ),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
                       child: Text(
-                        '${section.number} ${section.english.isEmpty ? section.chinese : section.english}',
+                        '${section.number} ${context.name(section.english, section.chinese)}',
                         style: theme.textTheme.titleMedium,
                       ),
                     ),
@@ -232,12 +231,12 @@ class _WebCodexState extends State<WebCodex> {
       return Center(
         child: TextButton(
           onPressed: _search.load,
-          child: const Text('Could not load search. Retry'),
+          child: const WebLabel('Could not load search. Retry'),
         ),
       );
     }
     if (_search.results.isEmpty) {
-      return const Center(child: Text('No rules matched.'));
+      return const Center(child: WebLabel('No rules matched.'));
     }
     return Scrollbar(
       controller: _search.scroll,
@@ -250,8 +249,7 @@ class _WebCodexState extends State<WebCodex> {
           final result = _search.results[i];
           return ListTile(
             leading: _number(result.detail),
-            title: Text(result.english),
-            subtitle: Text(result.chinese),
+            title: Text(context.name(result.english, result.chinese)),
             trailing: const Icon(Icons.chevron_right),
             selected:
                 result.id == widget.selectedId ||
@@ -270,8 +268,7 @@ class _WebCodexState extends State<WebCodex> {
     return ListTile(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       leading: _number(rule.sectionNum, chapter: rule.chapter),
-      title: Text(title.isEmpty ? chinese : title),
-      subtitle: chinese.isEmpty ? null : Text(chinese),
+      title: Text(context.name(title, chinese)),
       trailing: const Icon(Icons.chevron_right),
       selected: rule.id == widget.selectedId,
       selectedTileColor: Theme.of(context).colorScheme.primaryContainer,

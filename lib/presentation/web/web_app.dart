@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/home_service.dart';
 import '../../features/game_session/application/game_session_controller.dart';
 import '../../features/game_session/domain/contracts/game_session_repository.dart';
 import '../../features/search/domain/reference_search_index.dart';
+import 'web_language.dart';
 import 'web_catalog.dart';
 import 'web_codex.dart';
 import 'web_home.dart';
@@ -33,6 +36,32 @@ class PlatformShell extends StatefulWidget {
 }
 
 class _PlatformShellState extends State<PlatformShell> {
+  static const _languageKey = 'web.chinese';
+  bool _chinese = false;
+  bool _languageChanged = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreLanguage());
+  }
+
+  Future<void> _restoreLanguage() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted && !_languageChanged && prefs.getBool(_languageKey) == true) {
+      setState(() => _chinese = true);
+    }
+  }
+
+  Future<void> _toggleLanguage() async {
+    setState(() {
+      _languageChanged = true;
+      _chinese = !_chinese;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) await prefs.setBool(_languageKey, _chinese);
+  }
+
   late final String? _invite = Uri.base.queryParameters.containsKey('room')
       ? Uri.base.removeFragment().toString()
       : null;
@@ -45,6 +74,7 @@ class _PlatformShellState extends State<PlatformShell> {
       invite: _invite,
       mode: widget.mode,
       onTheme: widget.onTheme,
+      onLanguage: _toggleLanguage,
     ),
   );
   late final _backDispatcher = RootBackButtonDispatcher();
@@ -68,7 +98,10 @@ class _PlatformShellState extends State<PlatformShell> {
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
-    title: 'SHA · San Guo Sha',
+    onGenerateTitle: (context) => 'SHA · ${context.tr('San Guo Sha')}',
+    locale: Locale(_chinese ? 'zh' : 'en'),
+    supportedLocales: const [Locale('en'), Locale('zh')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     debugShowCheckedModeBanner: false,
     theme: webTheme(Brightness.light),
     darkTheme: webTheme(Brightness.dark),
@@ -87,12 +120,14 @@ class _Workspace extends StatefulWidget {
     required this.invite,
     required this.mode,
     required this.onTheme,
+    required this.onLanguage,
   });
 
   final WebLocation location;
   final ValueChanged<WebLocation> navigate;
   final GameSessionController? room;
   final String? invite;
+  final VoidCallback onLanguage;
   final ThemeMode mode;
   final ValueChanged<ThemeMode> onTheme;
 
@@ -196,6 +231,7 @@ class _WorkspaceState extends State<_Workspace> {
         onNavigate: _navigate,
         mode: widget.mode,
         onTheme: widget.onTheme,
+        onLanguage: widget.onLanguage,
         roomActive: controller?.room != null,
         searchAction: _focusSearch,
         searchField: _location.section == WebSection.search
@@ -287,7 +323,9 @@ class _WorkspaceState extends State<_Workspace> {
                       ),
                     )
                   : const Center(
-                      child: Text('Select an entry to read its translation.'),
+                      child: WebLabel(
+                        'Select an entry to read its translation.',
+                      ),
                     ),
             ),
         ],

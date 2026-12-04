@@ -8,6 +8,7 @@ import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import '../../reference_search_catalog.dart';
+import 'web_language.dart';
 import 'web_style.dart';
 
 class WebRoom extends StatefulWidget {
@@ -45,7 +46,9 @@ class _WebRoomState extends State<WebRoom> {
   Widget build(BuildContext context) {
     final room = widget.controller;
     if (room == null) {
-      return const Center(child: Text('Rooms are unavailable on this server.'));
+      return const Center(
+        child: WebLabel('Rooms are unavailable on this server.'),
+      );
     }
     return ListenableBuilder(
       listenable: room,
@@ -69,11 +72,11 @@ class _WebRoomState extends State<WebRoom> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  join ? 'Join a room' : 'Play together',
+                  context.tr(join ? 'Join a room' : 'Play together'),
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 7),
-                const Text(
+                const WebLabel(
                   'Share the generals in play with everyone at the table.',
                 ),
                 const SizedBox(height: 20),
@@ -83,7 +86,9 @@ class _WebRoomState extends State<WebRoom> {
                   textInputAction: join
                       ? TextInputAction.next
                       : TextInputAction.done,
-                  decoration: const InputDecoration(labelText: 'Display name'),
+                  decoration: InputDecoration(
+                    labelText: context.tr('Display name'),
+                  ),
                   onSubmitted: !join && !controller.busy
                       ? (_) => _create(controller)
                       : null,
@@ -92,7 +97,9 @@ class _WebRoomState extends State<WebRoom> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _invite,
-                    decoration: const InputDecoration(labelText: 'Invite link'),
+                    decoration: InputDecoration(
+                      labelText: context.tr('Invite link'),
+                    ),
                     onSubmitted: controller.busy
                         ? null
                         : (_) => _join(controller),
@@ -108,7 +115,9 @@ class _WebRoomState extends State<WebRoom> {
                           ? null
                           : () =>
                                 join ? _join(controller) : _create(controller),
-                      child: Text(join ? 'Join room' : 'Create room'),
+                      child: Text(
+                        context.tr(join ? 'Join room' : 'Create room'),
+                      ),
                     ),
                     TextButton(
                       onPressed: controller.busy
@@ -119,7 +128,9 @@ class _WebRoomState extends State<WebRoom> {
                               controller.clearError();
                             }),
                       child: Text(
-                        join ? 'Create a room instead' : 'Use an invite link',
+                        context.tr(
+                          join ? 'Create a room instead' : 'Use an invite link',
+                        ),
                       ),
                     ),
                   ],
@@ -145,10 +156,8 @@ class _WebRoomState extends State<WebRoom> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         WebPaneTitle(
-          'Room ${room.roomCode}',
-          subtitle: room.players.length == 1
-              ? '1 player'
-              : '${room.players.length} players',
+          context.roomCode(room.roomCode),
+          subtitle: context.playerCount(room.players.length),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -159,15 +168,15 @@ class _WebRoomState extends State<WebRoom> {
               FilledButton.tonalIcon(
                 onPressed: mutations ? () => _pickGeneral(controller) : null,
                 icon: const Icon(Icons.person_search_outlined),
-                label: const Text('Choose my general'),
+                label: const WebLabel('Choose my general'),
               ),
               OutlinedButton.icon(
                 onPressed: () => _showInvite(room),
                 icon: const Icon(Icons.qr_code_2),
-                label: const Text('Invite'),
+                label: const WebLabel('Invite'),
               ),
               PopupMenuButton<_RoomAction>(
-                tooltip: 'Room options',
+                tooltip: context.tr('Room options'),
                 onSelected: (action) {
                   switch (action) {
                     case _RoomAction.clear:
@@ -180,12 +189,12 @@ class _WebRoomState extends State<WebRoom> {
                   PopupMenuItem(
                     value: _RoomAction.clear,
                     enabled: mutations,
-                    child: const Text('Clear my general'),
+                    child: const WebLabel('Clear my general'),
                   ),
                   PopupMenuItem(
                     value: _RoomAction.leave,
                     enabled: !controller.busy,
-                    child: const Text('Leave room'),
+                    child: const WebLabel('Leave room'),
                   ),
                 ],
               ),
@@ -227,14 +236,14 @@ class _WebRoomState extends State<WebRoom> {
                     subtitle: Text(
                       [
                         if (general != null)
-                          '${general.nameEn} · ${general.nameCn}'
+                          context.name(general.nameEn, general.nameCn)
                         else if (player.generalId != null)
                           player.generalId!
                         else
-                          'Choosing a general',
+                          context.tr('Choosing a general'),
                         if (player.playerId == room.coordinatorPlayerId)
-                          'Coordinator',
-                        player.presence.name,
+                          context.tr('Coordinator'),
+                        context.tr(player.presence.name),
                       ].join(' · '),
                     ),
                     trailing: general == null
@@ -259,7 +268,7 @@ class _WebRoomState extends State<WebRoom> {
     if ((room.error ?? room.connection.message) case final message?)
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Semantics(liveRegion: true, child: Text(message)),
+        child: Semantics(liveRegion: true, child: Text(context.tr(message))),
       ),
   ];
 
@@ -279,7 +288,7 @@ class _WebRoomState extends State<WebRoom> {
   Future<void> _showInvite(GameSessionRoom room) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Invite players'),
+      title: const WebLabel('Invite players'),
       content: SizedBox(
         width: 320,
         child: Column(
@@ -298,7 +307,7 @@ class _WebRoomState extends State<WebRoom> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Done'),
+          child: const WebLabel('Done'),
         ),
         FilledButton.icon(
           onPressed: () async {
@@ -306,18 +315,18 @@ class _WebRoomState extends State<WebRoom> {
             try {
               await Clipboard.setData(ClipboardData(text: room.invitePayload));
               messenger.showSnackBar(
-                const SnackBar(content: Text('Invite link copied.')),
+                const SnackBar(content: WebLabel('Invite link copied.')),
               );
             } catch (_) {
               messenger.showSnackBar(
                 const SnackBar(
-                  content: Text('Select the invite link to copy it.'),
+                  content: WebLabel('Select the invite link to copy it.'),
                 ),
               );
             }
           },
           icon: const Icon(Icons.copy, size: 17),
-          label: const Text('Copy invite link'),
+          label: const WebLabel('Copy invite link'),
         ),
       ],
     ),
@@ -327,15 +336,15 @@ class _WebRoomState extends State<WebRoom> {
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Leave this room?'),
+        title: const WebLabel('Leave this room?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: const WebLabel('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Leave room'),
+            child: const WebLabel('Leave room'),
           ),
         ],
       ),
@@ -359,7 +368,7 @@ class _GeneralPickerState extends State<_GeneralPicker> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Choose my general'),
+    title: const WebLabel('Choose my general'),
     content: SizedBox(
       width: 460,
       height: 390,
@@ -367,7 +376,9 @@ class _GeneralPickerState extends State<_GeneralPicker> {
         children: [
           TextField(
             autofocus: true,
-            decoration: const InputDecoration(hintText: 'Name, pinyin, or ID'),
+            decoration: InputDecoration(
+              hintText: context.tr('Name, pinyin, or ID'),
+            ),
             onChanged: (query) => setState(() => _query = query),
           ),
           const SizedBox(height: 8),
@@ -380,7 +391,7 @@ class _GeneralPickerState extends State<_GeneralPicker> {
                     child: TextButton(
                       onPressed: () =>
                           setState(() => _index = loadReferenceSearchIndex()),
-                      child: const Text('Could not load generals. Retry'),
+                      child: const WebLabel('Could not load generals. Retry'),
                     ),
                   );
                 }
@@ -397,7 +408,7 @@ class _GeneralPickerState extends State<_GeneralPicker> {
                           .toList()
                     : index.search(_query, {SearchCategory.generals});
                 if (entries.isEmpty) {
-                  return const Center(child: Text('No matching generals.'));
+                  return const Center(child: WebLabel('No matching generals.'));
                 }
                 return ListView.builder(
                   itemCount: entries.length,
@@ -409,8 +420,7 @@ class _GeneralPickerState extends State<_GeneralPicker> {
                         height: 45,
                         child: WebArtwork(entry.image),
                       ),
-                      title: Text(entry.english),
-                      subtitle: Text(entry.chinese),
+                      title: Text(context.name(entry.english, entry.chinese)),
                       onTap: () => Navigator.of(context).pop(entry.id),
                     );
                   },
@@ -424,7 +434,7 @@ class _GeneralPickerState extends State<_GeneralPicker> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: const WebLabel('Cancel'),
       ),
     ],
   );
