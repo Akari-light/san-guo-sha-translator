@@ -26,7 +26,7 @@ If you are using the Flutter build:
 
 ## Web preview and release
 
-Build the reference app with Flutter 3.41.6 using `flutter build web --release`.
+Build the reference app with Flutter 3.41.6 using `flutter build web --release --pwa-strategy=none`.
 The web workflow publishes the feature branch to the branch preview and `main`
 to QA. The build information button shows the content revision on preview builds.
 

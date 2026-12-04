@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: |
           flutter pub get --enforce-lockfile
-          flutter build web --release --no-pub \
+          flutter build web --release --no-pub --pwa-strategy=none \
             --dart-define="SHA_BUILD_REVISION=$(git rev-parse --short=12 HEAD)" \
             --dart-define="SHA_CHANNEL=$TARGET"
           test -f build/web/assets/assets/data/skills.json
