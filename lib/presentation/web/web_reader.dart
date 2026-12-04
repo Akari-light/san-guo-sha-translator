@@ -23,11 +23,13 @@ class WebReader extends StatefulWidget {
     required this.location,
     this.onBack,
     this.onSkill,
+    this.onRuleIndex,
   });
 
   final WebLocation location;
   final VoidCallback? onBack;
   final ValueChanged<int>? onSkill;
+  final void Function(CodexEntryDTO, bool)? onRuleIndex;
 
   @override
   State<WebReader> createState() => _WebReaderState();
@@ -602,6 +604,26 @@ class _WebReaderState extends State<WebReader> {
   ];
 
   List<Widget> _rule(CodexEntryDTO entry) => [
+    if (widget.onRuleIndex != null)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TextButton(
+              onPressed: () => widget.onRuleIndex!(entry, true),
+              child: Text(context.tr(entry.chapter)),
+            ),
+            const Icon(Icons.chevron_right, size: 15),
+            TextButton(
+              onPressed: () => widget.onRuleIndex!(entry, false),
+              child: Text(
+                '${entry.sectionNum} ${_text(entry.sectionTitleEn, entry.sectionTitleCn)}',
+              ),
+            ),
+          ],
+        ),
+      ),
     _header(
       entry.termEn.isEmpty ? entry.sectionTitleEn : entry.termEn,
       entry.termCn.isEmpty ? entry.sectionTitleCn : entry.termCn,

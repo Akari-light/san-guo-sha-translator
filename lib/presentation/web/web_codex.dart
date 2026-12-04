@@ -7,13 +7,21 @@ import '../../features/search/domain/reference_search_index.dart';
 import 'web_language.dart';
 import 'web_search.dart';
 
+typedef WebCodexJump = ({CodexEntryDTO rule, bool chapterOnly});
+
 typedef _Section = ({String number, String english, String chinese});
 
 class WebCodex extends StatefulWidget {
-  const WebCodex({super.key, required this.selectedId, required this.onOpen});
+  const WebCodex({
+    super.key,
+    required this.selectedId,
+    required this.onOpen,
+    required this.jump,
+  });
 
   final String? selectedId;
   final ValueChanged<String> onOpen;
+  final ValueNotifier<WebCodexJump?> jump;
 
   @override
   State<WebCodex> createState() => _WebCodexState();
@@ -58,7 +66,37 @@ class _WebCodexState extends State<WebCodex> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.jump.addListener(_jumpToIndex);
+    _jumpToIndex();
+  }
+
+  void _jumpToIndex() {
+    final target = widget.jump.value;
+    if (target == null) return;
+    if (_search.field.text.isNotEmpty) {
+      _search.field.clear();
+      _search.update();
+    }
+    _browse(
+      target.rule.chapter,
+      target.chapterOnly ? null : _sectionOf(target.rule),
+    );
+  }
+
+  void _openRule(CodexEntryDTO rule) {
+    final section = _sectionOf(rule);
+    if (_search.field.text.isEmpty &&
+        (_chapter != rule.chapter || _section != section)) {
+      _browse(rule.chapter, section);
+    }
+    widget.onOpen(rule.id);
+  }
+
+  @override
   void dispose() {
+    widget.jump.removeListener(_jumpToIndex);
     _search.dispose();
     _browseScroll.dispose();
     super.dispose();
@@ -145,17 +183,47 @@ class _WebCodexState extends State<WebCodex> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-            child: Wrap(
-              spacing: 7,
-              runSpacing: 4,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
               children: [
                 for (final item in _chapters.entries)
-                  ChoiceChip(
-                    label: Text(context.tr(item.value)),
-                    selected: _chapter == item.key,
-                    showCheckmark: false,
-                    onSelected: (_) => _browse(item.key, null),
+                  Expanded(
+                    child: Semantics(
+                      selected: _chapter == item.key,
+                      child: InkWell(
+                        onTap: () => _browse(item.key, null),
+                        child: Container(
+                          alignment: Alignment.center,
+                          constraints: const BoxConstraints(minHeight: 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 2,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                width: 3,
+                                color: _chapter == item.key
+                                    ? theme.colorScheme.primary
+                                    : Colors.transparent,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            context.tr(item.value),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: _chapter == item.key
+                                  ? theme.colorScheme.onSurface
+                                  : theme.colorScheme.onSurfaceVariant,
+                              fontWeight: _chapter == item.key
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -170,28 +238,71 @@ class _WebCodexState extends State<WebCodex> {
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 22),
                 children: [
                   if (section == null) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-                      child: Text(
-                        context.tr('Quick links'),
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    for (final id in _quickLinks)
-                      if (byId[id] case final rule?) _ruleTile(rule),
-                    const Divider(height: 20),
-                    for (final entry in sections.entries)
-                      ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                    if (_chapter == 'setup')
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          color: theme.colorScheme.surfaceContainerHighest,
                         ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(11, 9, 11, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.fromLTRB(7, 3, 7, 3),
+                                child: WebLabel('Quick links'),
+                              ),
+                              for (final id in _quickLinks)
+                                if (byId[id] case final rule?)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: TextButton(
+                                      onPressed: () => _openRule(rule),
+                                      child: Text(
+                                        context.name(
+                                          rule.termEn.isEmpty
+                                              ? rule.sectionTitleEn
+                                              : rule.termEn,
+                                          rule.termCn.isEmpty
+                                              ? rule.sectionTitleCn
+                                              : rule.termCn,
+                                        ),
+                                        textAlign: TextAlign.start,
+                                      ),
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    for (final entry in sections.entries) ...[
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                        ),
+                        minLeadingWidth: 44,
                         leading: _number(entry.key.number),
                         title: Text(
                           context.name(entry.key.english, entry.key.chinese),
+                          style: theme.textTheme.titleSmall,
                         ),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${entry.value}',
+                              style: theme.textTheme.labelSmall,
+                            ),
+                            const SizedBox(width: 5),
+                            const Icon(Icons.chevron_right, size: 17),
+                          ],
+                        ),
                         onTap: () => _browse(_chapter, entry.key),
                       ),
+                      Divider(height: 1, color: theme.dividerColor),
+                    ],
                   ] else ...[
                     Align(
                       alignment: Alignment.centerLeft,
@@ -272,7 +383,7 @@ class _WebCodexState extends State<WebCodex> {
       trailing: const Icon(Icons.chevron_right),
       selected: rule.id == widget.selectedId,
       selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
-      onTap: () => widget.onOpen(rule.id),
+      onTap: () => _openRule(rule),
     );
   }
 

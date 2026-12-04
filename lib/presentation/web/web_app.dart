@@ -138,6 +138,7 @@ class _Workspace extends StatefulWidget {
 class _WorkspaceState extends State<_Workspace> {
   final _search = WebSearchController();
   final _visited = <WebSection>{};
+  final _codexJump = ValueNotifier<WebCodexJump?>(null);
 
   WebLocation get _location => widget.location;
   bool get _lookingUp => _location.section == WebSection.search;
@@ -188,6 +189,7 @@ class _WorkspaceState extends State<_Workspace> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_handleSearchShortcut);
     _search.dispose();
+    _codexJump.dispose();
     super.dispose();
   }
 
@@ -290,6 +292,10 @@ class _WorkspaceState extends State<_Workspace> {
     key: ValueKey((location.section, location.category, location.id)),
     location: location,
     onBack: back,
+    onRuleIndex: (rule, chapterOnly) {
+      _codexJump.value = (rule: rule, chapterOnly: chapterOnly);
+      _navigate(WebSection.codex);
+    },
     onSkill: (index) => _entry(
       location.section,
       location.category!,
@@ -409,6 +415,7 @@ class _WorkspaceState extends State<_Workspace> {
         onOpen: (id) => _entry(tab, SearchCategory.cards, id),
       ),
       WebSection.codex => WebCodex(
+        jump: _codexJump,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.rules, id),
       ),
