@@ -9,8 +9,7 @@ enum WebSection {
   generals('Generals', Icons.person_outline),
   library('Library', Icons.style_outlined),
   codex('Codex', Icons.menu_book_outlined),
-  room('Room', Icons.groups_outlined),
-  search('Search', Icons.search);
+  room('Room', Icons.groups_outlined);
 
   const WebSection(this.label, this.icon);
   final String label;
@@ -23,7 +22,6 @@ class WebLocation {
     this.category,
     this.id,
     this.skillIndex,
-    this.from,
     this.joinRoom = false,
   });
 
@@ -31,7 +29,6 @@ class WebLocation {
   final SearchCategory? category;
   final String? id;
   final int? skillIndex;
-  final Uri? from;
   final bool joinRoom;
 
   Uri get uri => Uri(
@@ -41,14 +38,19 @@ class WebLocation {
       if (category != null) category!.name,
       ?id,
     ],
-    queryParameters: skillIndex == null && from == null && !joinRoom
+    queryParameters: skillIndex == null && !joinRoom
         ? null
         : {
             if (skillIndex != null) 'skill': '$skillIndex',
-            if (from != null) 'from': from.toString(),
             if (joinRoom) 'join': '1',
           },
   );
+
+  static WebSection destination(SearchCategory category) => switch (category) {
+    SearchCategory.generals || SearchCategory.skills => WebSection.generals,
+    SearchCategory.cards => WebSection.library,
+    SearchCategory.rules => WebSection.codex,
+  };
 
   static WebLocation parse(Uri uri) {
     final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
@@ -57,18 +59,28 @@ class WebLocation {
     final category = segments.length >= 3
         ? SearchCategory.values.asNameMap()[segments[1]]
         : null;
-    final source = Uri.tryParse(uri.queryParameters['from'] ?? '');
+    if (segments.firstOrNull == 'search') {
+      if (category != null) {
+        return WebLocation(
+          destination(category),
+          category: category == SearchCategory.skills
+              ? SearchCategory.generals
+              : category,
+          id: segments[2],
+          skillIndex: int.tryParse(uri.queryParameters['skill'] ?? ''),
+        );
+      }
+      final source = Uri.tryParse(uri.queryParameters['from'] ?? '');
+      if (source != null &&
+          !source.hasScheme &&
+          !source.hasAuthority &&
+          source.path.startsWith('/') &&
+          source.pathSegments.firstOrNull != 'search') {
+        return parse(source);
+      }
+    }
     return WebLocation(
       section,
-      from:
-          section == WebSection.search &&
-              source != null &&
-              !source.hasScheme &&
-              !source.hasAuthority &&
-              source.path.startsWith('/') &&
-              source.pathSegments.firstOrNull != 'search'
-          ? source
-          : null,
       joinRoom:
           section == WebSection.room && uri.queryParameters['join'] == '1',
       category: category,
@@ -155,7 +167,7 @@ class WebFrame extends StatelessWidget {
     required this.onTheme,
     required this.child,
     required this.onLanguage,
-    this.searchAction,
+    required this.search,
     this.roomActive = false,
     this.filters,
   });
@@ -166,7 +178,7 @@ class WebFrame extends StatelessWidget {
   final ValueChanged<ThemeMode> onTheme;
   final Widget child;
   final VoidCallback onLanguage;
-  final VoidCallback? searchAction;
+  final Widget search;
   final bool roomActive;
   final WebCatalogController? filters;
 
@@ -176,7 +188,7 @@ class WebFrame extends StatelessWidget {
     WebSection.library,
     WebSection.codex,
   ];
-  static const sidebarWidth = 210.0;
+  static const sidebarWidth = 230.0;
   static const railWidth = 72.0;
 
   @override
@@ -281,16 +293,7 @@ class WebFrame extends StatelessWidget {
                                     constraints: const BoxConstraints(
                                       maxWidth: 720,
                                     ),
-                                    child: !narrow && section == WebSection.home
-                                        ? const SizedBox.shrink()
-                                        : WebSearchButton(
-                                            narrow: narrow,
-                                            onPressed:
-                                                searchAction ??
-                                                () => onNavigate(
-                                                  WebSection.search,
-                                                ),
-                                          ),
+                                    child: search,
                                   ),
                                 ),
                               ),
@@ -331,74 +334,10 @@ class _BrandMark extends StatelessWidget {
   const _BrandMark();
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.primary,
-      borderRadius: BorderRadius.circular(11),
-    ),
-    child: const SizedBox(
-      width: 36,
-      height: 36,
-      child: Center(
-        child: Text('殺', style: TextStyle(color: Colors.white, fontSize: 20)),
-      ),
-    ),
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(8),
+    child: Image.asset('assets/images/logo.png', width: 36, height: 36),
   );
-}
-
-class WebSearchButton extends StatelessWidget {
-  const WebSearchButton({
-    super.key,
-    required this.onPressed,
-    required this.narrow,
-  });
-
-  final VoidCallback onPressed;
-  final bool narrow;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return FilledButton.tonal(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: theme.scaffoldBackgroundColor,
-        foregroundColor: theme.colorScheme.onSurface,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        side: BorderSide(color: theme.dividerColor),
-        minimumSize: const Size(0, 44),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.search, size: 21),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              context.tr(
-                narrow ? 'Search' : 'Search cards, generals, skills, and rules',
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (!narrow)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                color: theme.colorScheme.surfaceContainerHighest,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                child: Text(
-                  theme.platform == TargetPlatform.macOS ? '⌘ K' : 'Ctrl K',
-                  style: theme.textTheme.labelSmall,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 class WebLanguageToggle extends StatelessWidget {
@@ -543,8 +482,9 @@ class _Navigation extends StatelessWidget {
                   listenable: filters!,
                   builder: (context, _) {
                     final state = filters!.state;
-                    if (state == null || !state.mounted)
+                    if (state == null || !state.mounted) {
                       return const SizedBox.shrink();
+                    }
                     if (expanded) return state.filters(context);
                     return IconButton(
                       tooltip: context.tr('Filters & sort'),

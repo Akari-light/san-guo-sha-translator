@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/services/pin_service.dart';
+import '../../core/models/skill_dto.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/codex/data/models/codex_entry_dto.dart';
 import '../../features/codex/data/repository/codex_loader.dart';
@@ -14,6 +15,7 @@ import '../../features/reference/services/resolver_service.dart';
 import '../shared/reference_text.dart';
 import '../shared/codex_rule_block_widget.dart';
 import 'web_language.dart';
+import 'web_game_terms.dart';
 import 'web_navigation.dart';
 import 'web_style.dart';
 
@@ -25,7 +27,7 @@ class WebReader extends StatefulWidget {
     this.onSkill,
     this.onEdition,
     this.onRuleIndex,
-    this.toolbarActions = const [],
+    this.onCard,
   });
 
   final WebLocation location;
@@ -33,7 +35,7 @@ class WebReader extends StatefulWidget {
   final ValueChanged<int>? onSkill;
   final ValueChanged<String>? onEdition;
   final void Function(CodexEntryDTO, bool)? onRuleIndex;
-  final List<Widget> toolbarActions;
+  final ValueChanged<String>? onCard;
 
   @override
   State<WebReader> createState() => _WebReaderState();
@@ -47,7 +49,7 @@ class _WebReaderState extends State<WebReader> {
   bool _jumped = false;
   bool _bilingual = false;
   bool _showTerms = false;
-  GeneralCard? _compare;
+  bool _showEditions = false;
   late final _allGenerals = GeneralLoader().getGenerals();
   bool get _chinese => context.chinese;
 
@@ -98,7 +100,6 @@ class _WebReaderState extends State<WebReader> {
                         label: const WebLabel('Back'),
                       ),
                     const Spacer(),
-                    ...widget.toolbarActions,
                     if (entry is GeneralCard || entry is LibraryDTO)
                       _PinButton(
                         id: widget.location.id!,
@@ -134,7 +135,9 @@ class _WebReaderState extends State<WebReader> {
                       children: [
                         Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 676),
+                            constraints: BoxConstraints(
+                              maxWidth: entry is CodexEntryDTO ? 676 : 1280,
+                            ),
                             child: SelectionArea(child: _content(entry)),
                           ),
                         ),
@@ -153,8 +156,8 @@ class _WebReaderState extends State<WebReader> {
   Widget _content(Object? entry) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: switch (entry) {
-      GeneralCard general => _general(general),
-      LibraryDTO card => _card(card),
+      GeneralCard general => [_general(general)],
+      LibraryDTO card => [_card(card)],
       CodexEntryDTO rule => _rule(rule),
       _ => const [],
     },
@@ -185,40 +188,74 @@ class _WebReaderState extends State<WebReader> {
     });
   }
 
-  Widget _heading(String value) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 25, bottom: 13),
-      child: Semantics(
-        header: true,
-        label: value,
-        excludeSemantics: true,
-        child: Text(value, style: theme.textTheme.titleLarge),
-      ),
-    );
-  }
-
-  Widget _body(String value, {GeneralCard? general, bool references = false}) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 9),
-      child: ReferenceText(
-        text: value,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          height: 1.58,
-          fontWeight: FontWeight.w400,
-          letterSpacing: 0,
+  Widget _heading(String value) => Builder(
+    builder: (context) {
+      final theme = Theme.of(context);
+      return Padding(
+        padding: const EdgeInsets.only(top: 25, bottom: 13),
+        child: Semantics(
+          header: true,
+          label: value,
+          excludeSemantics: true,
+          child: Text(value, style: theme.textTheme.titleLarge),
         ),
-        isDark: theme.brightness == Brightness.dark,
-        isChineseText: _chinese,
-        onReferenceTap: !references && general == null
-            ? null
-            : (text, chinese) => _openReference(text, chinese, general),
-      ),
-    );
-  }
+      );
+    },
+  );
+
+  Widget _body(
+    String value, {
+    GeneralCard? general,
+    bool references = false,
+    bool? chineseText,
+  }) => Builder(
+    builder: (context) {
+      final theme = Theme.of(context);
+      final style = theme.textTheme.bodyLarge?.copyWith(
+        height: 1.58,
+        fontWeight: FontWeight.w400,
+        letterSpacing: 0,
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 9),
+        child: ReferenceText(
+          text: value,
+          style: style,
+          isDark: theme.brightness == Brightness.dark,
+          isChineseText: chineseText ?? _chinese,
+          linkBuilder: !references && general == null
+              ? null
+              : (text, chinese) => Builder(
+                  builder: (anchor) {
+                    void open() =>
+                        _openReference(anchor, text, chinese, general);
+                    return Semantics(
+                      button: true,
+                      label: text,
+                      onTap: open,
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: open,
+                        child: Text(
+                          text,
+                          style: style?.copyWith(
+                            color: theme.colorScheme.primary,
+                            decoration: TextDecoration.underline,
+                            decorationStyle: TextDecorationStyle.dotted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      );
+    },
+  );
 
   Future<void> _openReference(
+    BuildContext anchor,
     String text,
     bool chinese,
     GeneralCard? general,
@@ -241,7 +278,12 @@ class _WebReaderState extends State<WebReader> {
       isChinese: chinese,
       skillContext: general?.skills ?? const [],
     );
-    if (!mounted || widget.location.uri != originalLocation) return;
+    if (!mounted ||
+        !anchor.mounted ||
+        widget.location.uri != originalLocation) {
+      return;
+    }
+    final ref = resolved.where((ref) => ref.id != null).firstOrNull;
     final source = text.startsWith('「')
         ? general?.skills
               .where(
@@ -250,67 +292,102 @@ class _WebReaderState extends State<WebReader> {
               )
               .firstOrNull
         : null;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(bare),
-        content: SizedBox(
-          width: 400,
-          child: SingleChildScrollView(
-            child: SelectionArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final ref in resolved.where(
-                    (ref) => ref.id != null,
-                  )) ...[
-                    Text(
-                      context.name(ref.nameEn, ref.nameCn),
-                      style: Theme.of(context).textTheme.titleMedium,
+    final menuTheme = Theme.of(anchor);
+    final navigator = Navigator.of(anchor);
+    final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
+    final target = anchor.findRenderObject()! as RenderBox;
+    final origin = target.localToGlobal(Offset.zero, ancestor: overlay);
+    final position = RelativeRect.fromSize(
+      Rect.fromLTWH(
+        origin.dx,
+        origin.dy + target.size.height,
+        target.size.width,
+        0,
+      ),
+      overlay.size,
+    );
+    final name = ref == null ? bare : _text(ref.nameEn, ref.nameCn);
+    final image = ref?.imagePath;
+    final id = await showMenu<String>(
+      context: anchor,
+      position: position,
+      constraints: BoxConstraints(
+        maxWidth: (overlay.size.width - 24).clamp(0, 380).toDouble(),
+      ),
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: DefaultTextStyle(
+            style: menuTheme.textTheme.bodyMedium!,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (image != null) ...[
+                      SizedBox(width: 39, height: 55, child: WebArtwork(image)),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (ref != null)
+                            Text(
+                              _text(ref.categoryEn ?? '', ref.categoryCn ?? ''),
+                            ),
+                          Text(
+                            name,
+                            style: menuTheme.textTheme.titleLarge?.copyWith(
+                              color: menuTheme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    if (ref.range case final range?)
-                      Text(context.chinese ? '攻击范围 $range' : 'Range $range'),
-                    for (final line
-                        in context.chinese
-                            ? ref.effectCn ?? ref.effectEn ?? const <String>[]
-                            : ref.effectEn ?? ref.effectCn ?? const <String>[])
-                      _body(line),
-                    if (ref.descriptionEn != null || ref.descriptionCn != null)
-                      _body(
-                        context.name(
-                          ref.descriptionEn ?? '',
-                          ref.descriptionCn ?? '',
-                        ),
-                      ),
                   ],
-                  if (resolved.every((ref) => ref.id == null))
-                    if (source != null) ...[
-                      Text(
-                        context.name(source.nameEn, source.nameCn),
-                        style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 9),
+                if (ref case final reference?) ...[
+                  if (reference.range case final range?)
+                    Text(_chinese ? '攻击范围 $range' : 'Range $range'),
+                  for (final line
+                      in _chinese
+                          ? reference.effectCn ??
+                                reference.effectEn ??
+                                const <String>[]
+                          : reference.effectEn ??
+                                reference.effectCn ??
+                                const <String>[])
+                    _body(line),
+                  if (reference.descriptionEn != null ||
+                      reference.descriptionCn != null)
+                    _body(
+                      _text(
+                        reference.descriptionEn ?? '',
+                        reference.descriptionCn ?? '',
                       ),
-                      _body(
-                        context.name(
-                          source.descriptionEn,
-                          source.descriptionCn,
-                        ),
-                      ),
-                    ] else
-                      const WebLabel('Reference unavailable.'),
-                ],
-              ),
+                    ),
+                ] else if (source != null)
+                  _body(_text(source.descriptionEn, source.descriptionCn))
+                else
+                  const WebLabel('Reference unavailable.'),
+              ],
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const WebLabel('Close'),
+        if (ref?.type == ReferenceType.libraryCard && widget.onCard != null)
+          PopupMenuItem<String>(
+            value: ref!.id,
+            child: Text(_chinese ? '查看$name的裁定 →' : 'Read $name rulings →'),
           ),
-        ],
-      ),
+        const PopupMenuItem<String>(child: WebLabel('Close')),
+      ],
     );
+    if (mounted && id != null && originalLocation == widget.location.uri) {
+      widget.onCard?.call(id);
+    }
   }
 
   Widget _header(
@@ -430,8 +507,8 @@ class _WebReaderState extends State<WebReader> {
     },
   );
 
-  Widget _tag(String text) {
-    final theme = Theme.of(context);
+  Widget _tag(String text, [BuildContext? styleContext]) {
+    final theme = Theme.of(styleContext ?? context);
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border.all(color: theme.colorScheme.outlineVariant),
@@ -444,426 +521,705 @@ class _WebReaderState extends State<WebReader> {
     );
   }
 
-  List<Widget> _general(GeneralCard card) => [
-    _header(
-      card.nameEn,
-      card.nameCn,
-      [
-        context.name(card.faction, card.factionCn),
-        context.name(card.expansion.labelEn, card.expansion.labelCn),
-        if (card.health > 0)
-          _chinese ? '${card.health} 点体力' : '${card.health} HP',
-      ],
-      id: card.id,
-      image: card.imagePath,
-      accent: AppTheme.factionColor(card.faction),
-    ),
-    _readerTools(card),
-    if (_compare case final other?) _comparison(card, other),
-    if (_showTerms)
-      _terms(card)
-    else ...[
-      if (card.skills.isNotEmpty) _heading(context.tr('Skills')),
-      if (card.skills.length > 3 && widget.onSkill != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Wrap(
-            spacing: 7,
-            runSpacing: 3,
-            children: [
-              for (final (index, skill) in card.skills.indexed)
-                ActionChip(
-                  label: Text(_text(skill.nameEn, skill.nameCn)),
-                  onPressed: () {
-                    if (index == widget.location.skillIndex) {
-                      _jumped = false;
-                      _revealSkill(card);
-                    } else {
-                      widget.onSkill!(index);
-                    }
-                  },
-                ),
-            ],
-          ),
-        ),
+  Widget _general(GeneralCard card) => _cardLayout(
+    en: card.nameEn,
+    cn: card.nameCn,
+    image: card.imagePath,
+    id: card.id,
+    accent: AppTheme.factionColor(card.faction),
+    metadata: [
+      _text(card.expansion.labelEn, card.expansion.labelCn),
+      _text(card.faction, card.factionCn),
+      if (card.health > 0)
+        _chinese ? '${card.health} 点体力' : '${card.health} HP',
+    ],
+    tools: _readerTools(card),
+    heading: _chinese ? '技能' : 'Skills & abilities',
+    paragraphs: [
       for (final (index, _) in card.skills.indexed) _skill(card, index),
+    ],
+    tail: [
       if (card.referenceTokens.isNotEmpty) ...[
         _heading(context.tr('Tokens')),
         for (final token in card.referenceTokens)
-          Text(
-            _text(token['name_en'] ?? '', token['name_cn'] ?? ''),
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          Text(_text(token['name_en'] ?? '', token['name_cn'] ?? '')),
       ],
       ..._faq(card.faq),
     ],
-  ];
+  );
 
-  Widget _readerTools(GeneralCard card) => FutureBuilder<List<GeneralCard>>(
-    future: _allGenerals,
-    builder: (context, snapshot) {
-      final editions = (snapshot.data ?? <GeneralCard>[])
+  Widget _cardLayout({
+    required String en,
+    required String cn,
+    required String image,
+    required String id,
+    required Color accent,
+    required List<String> metadata,
+    required String heading,
+    required List<Widget> paragraphs,
+    required List<Widget> tail,
+    Widget? tools,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final theme = Theme.of(context);
+      final width = constraints.maxWidth;
+      final wide = width >= 760;
+      final sideTerms = width >= 1030;
+      final artworkWidth = wide
+          ? (width * .27).clamp(208, 330).toDouble()
+          : 84.0;
+      final pale = webTheme(Brightness.light);
+      final art = SizedBox(
+        width: artworkWidth,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _portrait(image, _text(en, cn)),
+            if (wide) ...[
+              const SizedBox(height: 12),
+              Divider(height: 2, thickness: 2, color: accent),
+              const SizedBox(height: 7),
+              Text(
+                id,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+      final identity = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(metadata.join('  /  '), style: theme.textTheme.labelLarge),
+          const SizedBox(height: 7),
+          Text(
+            _text(en, cn),
+            style: theme.textTheme.displaySmall?.copyWith(
+              fontFamily: 'Instrument Serif',
+              fontSize: wide ? 56 : 34,
+              fontWeight: FontWeight.w400,
+              height: 1.04,
+            ),
+          ),
+          if (cn.isNotEmpty && en.isNotEmpty && en != cn)
+            Text(_chinese ? en : cn, style: theme.textTheme.titleMedium),
+          if (!wide)
+            Text(
+              id,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontFamily: 'monospace',
+              ),
+            ),
+        ],
+      );
+      final terms = WebGameTerms(
+        onClose: () => setState(() => _showTerms = false),
+      );
+      final reading = Theme(
+        data: pale,
+        child: Material(
+          color: const Color(0xfff1efe9),
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: EdgeInsets.all(wide ? 24 : 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      heading,
+                      style: pale.textTheme.headlineSmall?.copyWith(
+                        fontFamily: 'Instrument Serif',
+                        fontSize: 27,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => setState(() => _showTerms = !_showTerms),
+                      icon: const Icon(Icons.menu_book_outlined, size: 17),
+                      label: Text(_chinese ? '游戏术语' : 'Game terms'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                for (final (index, paragraph) in paragraphs.indexed) ...[
+                  paragraph,
+                  if (_showTerms && !sideTerms && index == 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Theme(data: theme, child: terms),
+                    ),
+                ],
+                if (_showTerms && !sideTerms && paragraphs.isEmpty)
+                  Theme(data: theme, child: terms),
+                ...tail,
+              ],
+            ),
+          ),
+        ),
+      );
+      final content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (wide)
+            identity
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                art,
+                const SizedBox(width: 14),
+                Expanded(child: identity),
+              ],
+            ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 9,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ?tools,
+              FilterChip(
+                selected: _bilingual,
+                onSelected: (value) => setState(() => _bilingual = value),
+                label: Text(_chinese ? '双语' : 'Bilingual'),
+              ),
+            ],
+          ),
+          if (_showEditions && tools != null) _editionChoices,
+          const SizedBox(height: 16),
+          if (_showTerms && sideTerms)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 6, child: reading),
+                const SizedBox(width: 18),
+                Expanded(flex: 4, child: terms),
+              ],
+            )
+          else
+            reading,
+        ],
+      );
+      return wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                art,
+                const SizedBox(width: 32),
+                Expanded(child: content),
+              ],
+            )
+          : content;
+    },
+  );
+
+  Widget _portrait(String image, String title) => Tooltip(
+    message: context.tr('View full artwork'),
+    child: Material(
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (context) => _ArtworkViewer(path: image, title: title),
+        ),
+        child: AspectRatio(
+          aspectRatio: 630 / 880,
+          child: WebArtwork(image, alignment: Alignment.center),
+        ),
+      ),
+    ),
+  );
+
+  List<GeneralCard> _family(List<GeneralCard>? all, GeneralCard card) =>
+      (all ?? const <GeneralCard>[])
           .where(
             (other) =>
                 card.standardId.isNotEmpty &&
                 other.standardId == card.standardId,
           )
           .toList();
-      return Padding(
-        padding: const EdgeInsets.only(top: 16, bottom: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (editions.length > 1) ...[
-              Text(
-                _chinese ? '选择版本' : 'Rules version',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                initialValue: card.id,
-                isExpanded: true,
-                decoration: const InputDecoration(isDense: true),
-                items: [
-                  for (final edition in editions)
-                    DropdownMenuItem(
-                      value: edition.id,
-                      child: Text(
-                        '${context.name(edition.expansion.labelEn, edition.expansion.labelCn)} · ${context.name(edition.nameEn, edition.nameCn)} · ${edition.id}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (id) {
-                  if (id != null && id != card.id) widget.onEdition?.call(id);
-                },
-              ),
-              TextButton.icon(
-                onPressed: () async {
-                  final id = await showDialog<String>(
-                    context: context,
-                    builder: (context) => SimpleDialog(
-                      title: Text(_chinese ? '选择对比版本' : 'Compare editions'),
-                      children: [
-                        for (final edition in editions.where(
-                          (e) => e.id != card.id,
-                        ))
-                          SimpleDialogOption(
-                            onPressed: () => Navigator.pop(context, edition.id),
-                            child: Text(
-                              '${context.name(edition.expansion.labelEn, edition.expansion.labelCn)} · ${context.name(edition.nameEn, edition.nameCn)} · ${edition.id}',
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                  if (mounted && id != null) {
-                    setState(
-                      () => _compare = editions.firstWhere((e) => e.id == id),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.compare_arrows),
-                label: Text(_chinese ? '对比版本' : 'Compare editions'),
-              ),
-            ],
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                FilterChip(
-                  label: Text(_chinese ? '双语' : 'Bilingual'),
-                  selected: _bilingual,
-                  onSelected: (value) => setState(() => _bilingual = value),
-                ),
-                ChoiceChip(
-                  label: Text(_chinese ? '技能' : 'Skills'),
-                  selected: !_showTerms,
-                  onSelected: (_) => setState(() => _showTerms = false),
-                ),
-                ChoiceChip(
-                  label: Text(_chinese ? '游戏术语' : 'Game terms'),
-                  selected: _showTerms,
-                  onSelected: (_) => setState(() => _showTerms = true),
-                ),
-              ],
+
+  Widget _readerTools(GeneralCard card) => FutureBuilder<List<GeneralCard>>(
+    future: _allGenerals,
+    builder: (context, snapshot) {
+      final editions = _family(snapshot.data, card);
+      if (editions.length < 2) return const SizedBox.shrink();
+      return Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _showEditions = !_showEditions),
+            icon: Icon(_showEditions ? Icons.expand_less : Icons.expand_more),
+            label: Text(
+              _chinese
+                  ? '版本 (${editions.length})'
+                  : 'Editions (${editions.length})',
             ),
-          ],
-        ),
+          ),
+          TextButton.icon(
+            onPressed: () => _compareEditions(card, editions),
+            icon: const Icon(Icons.compare_arrows, size: 19),
+            label: Text(_chinese ? '对比版本' : 'Compare editions'),
+          ),
+        ],
       );
     },
   );
 
-  Widget _comparison(GeneralCard card, GeneralCard other) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                _chinese ? '版本对比' : 'Edition comparison',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            IconButton(
-              tooltip: context.tr('Close'),
-              onPressed: () => setState(() => _compare = null),
-              icon: const Icon(Icons.close),
-            ),
-          ],
-        ),
-        LayoutBuilder(
-          builder: (context, size) {
-            Widget column(GeneralCard edition) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${context.name(edition.expansion.labelEn, edition.expansion.labelCn)} · ${edition.id}',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                for (final skill in edition.skills) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _text(skill.nameEn, skill.nameCn),
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  _body(_text(skill.descriptionEn, skill.descriptionCn)),
-                  if (_bilingual)
-                    _body(_chinese ? skill.descriptionEn : skill.descriptionCn),
-                ],
-              ],
-            );
-            return size.maxWidth >= 600
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: column(card)),
-                      const SizedBox(width: 20),
-                      Expanded(child: column(other)),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      column(card),
-                      const Divider(height: 32),
-                      column(other),
-                    ],
-                  );
-          },
-        ),
-        const Divider(height: 24),
-      ],
-    ),
-  );
-
-  Widget _terms(GeneralCard card) => _termList(
-    ResolverService().resolveGeneralSkills(card.skills, isChinese: _chinese),
-  );
-
-  Widget _libraryTerms(LibraryDTO card) => _termList(
-    ResolverService().resolveLibraryEffects(
-      _chinese ? card.effectCn : card.effectEn,
-      isChinese: _chinese,
-    ),
-  );
-
-  Widget _termList(Future<List<ResolvedReference>> future) =>
-      FutureBuilder<List<ResolvedReference>>(
-        future: future,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            if (snapshot.hasError)
-              return const WebLabel('Reference unavailable.');
-            return const LinearProgressIndicator();
-          }
-          if (snapshot.data!.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Text(_chinese ? '没有相关术语。' : 'No referenced terms.'),
-            );
-          }
-          return Column(
-            children: [
-              for (final ref in snapshot.data!)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(context.name(ref.nameEn, ref.nameCn)),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _openReference(
-                    ref.type == ReferenceType.skill
-                        ? '〖${context.name(ref.nameEn, ref.nameCn)}〗'
-                        : ref.type == ReferenceType.token
-                        ? '「${context.name(ref.nameEn, ref.nameCn)}」'
-                        : _chinese
-                        ? '【${ref.nameCn}】'
-                        : '[${ref.nameEn}]',
-                    _chinese,
-                    null,
-                  ),
-                ),
-            ],
-          );
-        },
+  Widget get _editionChoices => FutureBuilder<List<GeneralCard>>(
+    future: _allGenerals,
+    builder: (context, snapshot) {
+      final card = snapshot.data
+          ?.where((entry) => entry.id == widget.location.id)
+          .firstOrNull;
+      if (card == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: _editionPicker(_family(snapshot.data, card), card.id, (id) {
+          setState(() => _showEditions = false);
+          if (id != card.id) widget.onEdition?.call(id);
+        }),
       );
+    },
+  );
 
-  Widget _skill(GeneralCard card, int index) {
-    final skill = card.skills[index];
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final kind = _chinese ? skill.skillType.labelCn : skill.skillType.labelEn;
-    final selected = widget.location.skillIndex == index;
-    return Column(
-      key: _skillKeys.putIfAbsent(index, GlobalKey.new),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Divider(height: 1),
-        const SizedBox(height: 12),
-        AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 160),
-          padding: const EdgeInsets.only(left: 10, right: 1),
-          decoration: BoxDecoration(
-            color: selected ? colors.primaryContainer : null,
-            border: Border(
-              left: BorderSide(
-                width: 3,
-                color: selected ? colors.primary : Colors.transparent,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 9,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Semantics(
-                      header: true,
-                      label: _text(skill.nameEn, skill.nameCn),
-                      excludeSemantics: true,
-                      child: Text(
-                        _text(skill.nameEn, skill.nameCn),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+  Widget _editionPicker(
+    List<GeneralCard> editions,
+    String selected,
+    ValueChanged<String> onPick, {
+    String? omit,
+  }) => LayoutBuilder(
+    builder: (context, size) {
+      final theme = Theme.of(context);
+      final columns = (size.maxWidth / 145).floor().clamp(2, 5);
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final edition in editions)
+            if (edition.id != omit)
+              SizedBox(
+                width: (size.maxWidth - (columns - 1) * 8) / columns,
+                child: Material(
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    side: BorderSide(
+                      color: edition.id == selected
+                          ? theme.colorScheme.primary
+                          : theme.dividerColor,
+                      width: edition.id == selected ? 2 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Semantics(
+                    selected: edition.id == selected,
+                    child: InkWell(
+                      onTap: () => onPick(edition.id),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            height: 63,
+                            child: WebArtwork(
+                              edition.imagePath,
+                              fit: BoxFit.cover,
+                              alignment: const Alignment(0, -.6),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(9),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _text(
+                                    edition.expansion.labelEn,
+                                    edition.expansion.labelCn,
+                                  ),
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                                Text(
+                                  edition.id,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  edition.skills
+                                      .take(2)
+                                      .map(
+                                        (skill) =>
+                                            _text(skill.nameEn, skill.nameCn),
+                                      )
+                                      .join(' · '),
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    if (kind.isNotEmpty) _tag(kind),
-                  ],
+                  ),
                 ),
               ),
-              if (widget.onSkill != null)
-                IconButton(
-                  tooltip: _chinese
-                      ? '定位到${skill.nameCn}'
-                      : 'Jump to ${skill.nameEn}',
-                  onPressed: () {
-                    if (selected) {
-                      _jumped = false;
-                      _revealSkill(card);
-                    } else {
-                      widget.onSkill!(index);
-                    }
-                  },
-                  icon: const Icon(Icons.link, size: 18),
+        ],
+      );
+    },
+  );
+
+  Future<void> _compareEditions(
+    GeneralCard card,
+    List<GeneralCard> editions,
+  ) async {
+    var first = card;
+    var second = editions.firstWhere((edition) => edition.id != card.id);
+    var phoneColumn = 0;
+    int? changing = 1;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog.fullscreen(
+        child: StatefulBuilder(
+          builder: (context, update) => LayoutBuilder(
+            builder: (context, size) {
+              final wide = size.maxWidth >= 760;
+              final theme = Theme.of(context);
+              final editionsInView = [first, second];
+              final shared = first.skills
+                  .where(
+                    (skill) => second.skills.any(
+                      (other) =>
+                          skill.id == other.id &&
+                          skill.descriptionEn == other.descriptionEn &&
+                          skill.descriptionCn == other.descriptionCn,
+                    ),
+                  )
+                  .toList();
+              Widget heading(int index) {
+                final edition = editionsInView[index];
+                return Row(
+                  children: [
+                    SizedBox(
+                      width: 49,
+                      height: 68,
+                      child: WebArtwork(edition.imagePath),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _text(edition.nameEn, edition.nameCn),
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          Text(
+                            '${_text(edition.expansion.labelEn, edition.expansion.labelCn)} · ${edition.id} · ${edition.health} HP',
+                          ),
+                          TextButton(
+                            onPressed: () => update(
+                              () => changing = changing == index ? null : index,
+                            ),
+                            child: Text(_chinese ? '更换版本' : 'Change edition'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              Widget list(GeneralCard edition) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final skill in edition.skills.where(
+                    (skill) => !shared.any((other) => other.id == skill.id),
+                  ))
+                    _compareSkill(skill),
+                ],
+              );
+              return Scaffold(
+                appBar: AppBar(
+                  leading: BackButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                  ),
+                  title: Text(_chinese ? '对比版本' : 'Compare editions'),
                 ),
-            ],
+                body: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1100),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!wide)
+                            SegmentedButton<int>(
+                              segments: [
+                                for (final (index, edition)
+                                    in editionsInView.indexed)
+                                  ButtonSegment(
+                                    value: index,
+                                    label: Text(edition.id),
+                                  ),
+                              ],
+                              selected: {phoneColumn},
+                              onSelectionChanged: (selected) => update(() {
+                                phoneColumn = selected.first;
+                                changing = null;
+                              }),
+                            ),
+                          if (wide)
+                            Row(
+                              children: [
+                                Expanded(child: heading(0)),
+                                const SizedBox(width: 22),
+                                Expanded(child: heading(1)),
+                              ],
+                            )
+                          else
+                            heading(phoneColumn),
+                          const Divider(height: 12),
+                          Expanded(
+                            child: SelectionArea(
+                              child: ListView(
+                                children: [
+                                  if (changing case final column?)
+                                    _editionPicker(
+                                      editions,
+                                      editionsInView[column].id,
+                                      (id) => update(() {
+                                        final picked = editions.firstWhere(
+                                          (edition) => edition.id == id,
+                                        );
+                                        if (column == 0) {
+                                          first = picked;
+                                        } else {
+                                          second = picked;
+                                        }
+                                        changing = null;
+                                      }),
+                                      omit: editionsInView[1 - column].id,
+                                    ),
+                                  _heading(
+                                    _chinese
+                                        ? '各版本独有技能'
+                                        : 'Skills unique to each edition',
+                                  ),
+                                  if (wide)
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(child: list(first)),
+                                        const SizedBox(width: 22),
+                                        Expanded(child: list(second)),
+                                      ],
+                                    )
+                                  else
+                                    list(editionsInView[phoneColumn]),
+                                  _heading(_chinese ? '共有技能' : 'Shared skills'),
+                                  if (shared.isEmpty)
+                                    Text(
+                                      _chinese
+                                          ? '这两个版本没有共有技能。'
+                                          : 'These editions share no skill entries.',
+                                    ),
+                                  for (final skill in shared)
+                                    _compareSkill(skill),
+                                  const SizedBox(height: 30),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
-        const SizedBox(height: 7),
-        _body(_text(skill.descriptionEn, skill.descriptionCn), general: card),
-        if (_bilingual &&
-            skill.descriptionEn.isNotEmpty &&
-            skill.descriptionCn.isNotEmpty)
-          _body(
-            _chinese ? skill.descriptionEn : skill.descriptionCn,
-            general: card,
-          ),
-        const SizedBox(height: 16),
-      ],
+      ),
     );
   }
 
-  List<Widget> _card(LibraryDTO card) => [
-    _header(
-      card.nameEn,
-      card.nameCn,
-      [
-        _text(card.categoryEn, card.categoryCn),
-        if (card.range case final range?)
-          _chinese ? '攻击范围 $range' : 'Range $range',
-      ],
-      image: card.imagePath,
-      accent: AppTheme.categoryColor(
-        card.categoryEn,
-        Theme.of(context).brightness == Brightness.dark,
+  Widget _compareSkill(SkillDTO skill) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Theme(
+      data: webTheme(Brightness.light),
+      child: Material(
+        color: const Color(0xfff1efe9),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(15, 14, 15, 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                _text(skill.nameEn, skill.nameCn),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 17,
+                ),
+              ),
+              const SizedBox(height: 4),
+              _body(_text(skill.descriptionEn, skill.descriptionCn)),
+              if (_bilingual)
+                _body(_chinese ? skill.descriptionEn : skill.descriptionCn),
+            ],
+          ),
+        ),
       ),
     ),
-    Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Wrap(
-        spacing: 8,
+  );
+
+  Widget _skill(GeneralCard card, int index) => Builder(
+    builder: (context) {
+      final skill = card.skills[index];
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      final kind = _chinese ? skill.skillType.labelCn : skill.skillType.labelEn;
+      final selected = widget.location.skillIndex == index;
+      return Column(
+        key: _skillKeys.putIfAbsent(index, GlobalKey.new),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          FilterChip(
-            label: Text(_chinese ? '双语' : 'Bilingual'),
-            selected: _bilingual,
-            onSelected: (value) => setState(() => _bilingual = value),
+          const Divider(height: 1),
+          const SizedBox(height: 12),
+          AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 160),
+            padding: const EdgeInsets.only(left: 10, right: 1),
+            decoration: BoxDecoration(
+              color: selected ? colors.primaryContainer : null,
+              border: Border(
+                left: BorderSide(
+                  width: 3,
+                  color: selected ? colors.primary : Colors.transparent,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 9,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Semantics(
+                        header: true,
+                        label: _text(skill.nameEn, skill.nameCn),
+                        excludeSemantics: true,
+                        child: Text(
+                          _text(skill.nameEn, skill.nameCn),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (skill.nameCn.isNotEmpty && !_chinese)
+                        Text(skill.nameCn, style: theme.textTheme.bodyMedium),
+                      if (kind.isNotEmpty) _tag(kind, context),
+                    ],
+                  ),
+                ),
+                if (widget.onSkill != null)
+                  IconButton(
+                    tooltip: _chinese
+                        ? '定位到${skill.nameCn}'
+                        : 'Jump to ${skill.nameEn}',
+                    onPressed: () {
+                      if (selected) {
+                        _jumped = false;
+                        _revealSkill(card);
+                      } else {
+                        widget.onSkill!(index);
+                      }
+                    },
+                    icon: const Icon(Icons.link, size: 18),
+                  ),
+              ],
+            ),
           ),
-          ChoiceChip(
-            label: Text(_chinese ? '效果' : 'Effect'),
-            selected: !_showTerms,
-            onSelected: (_) => setState(() => _showTerms = false),
-          ),
-          ChoiceChip(
-            label: Text(_chinese ? '游戏术语' : 'Game terms'),
-            selected: _showTerms,
-            onSelected: (_) => setState(() => _showTerms = true),
-          ),
+          const SizedBox(height: 7),
+          _body(_text(skill.descriptionEn, skill.descriptionCn), general: card),
+          if (_bilingual &&
+              skill.descriptionEn.isNotEmpty &&
+              skill.descriptionCn.isNotEmpty)
+            _body(
+              _chinese ? skill.descriptionEn : skill.descriptionCn,
+              general: card,
+              chineseText: !_chinese,
+            ),
+          const SizedBox(height: 16),
         ],
-      ),
+      );
+    },
+  );
+
+  Widget _card(LibraryDTO card) => _cardLayout(
+    en: card.nameEn,
+    cn: card.nameCn,
+    id: card.id,
+    image: card.imagePath,
+    accent: AppTheme.categoryColor(
+      card.categoryEn,
+      Theme.of(context).brightness == Brightness.dark,
     ),
-    if (_showTerms)
-      _libraryTerms(card)
-    else ...[
-      _heading(_chinese ? '效果' : 'Effect'),
-      const Divider(height: 1),
-      const SizedBox(height: 13),
+    metadata: [
+      _text(card.categoryEn, card.categoryCn),
+      if (card.range case final range?)
+        _chinese ? '攻击范围 $range' : 'Range $range',
+    ],
+    heading: _chinese ? '效果' : 'Card effect',
+    paragraphs: [
       for (
-        var i = 0;
-        i <
-            (card.effectEn.length > card.effectCn.length
-                ? card.effectEn.length
-                : card.effectCn.length);
-        i++
+        var index = 0;
+        index < card.effectEn.length || index < card.effectCn.length;
+        index++
       ) ...[
-        if (i < (_chinese ? card.effectCn : card.effectEn).length)
-          _body((_chinese ? card.effectCn : card.effectEn)[i], references: true)
-        else if (i < (_chinese ? card.effectEn : card.effectCn).length)
+        if (index < (_chinese ? card.effectCn : card.effectEn).length)
           _body(
-            (_chinese ? card.effectEn : card.effectCn)[i],
+            (_chinese ? card.effectCn : card.effectEn)[index],
             references: true,
+          )
+        else
+          _body(
+            (_chinese ? card.effectEn : card.effectCn)[index],
+            references: true,
+            chineseText: !_chinese,
           ),
-        if (_bilingual && i < card.effectEn.length && i < card.effectCn.length)
+        if (_bilingual &&
+            index < card.effectEn.length &&
+            index < card.effectCn.length)
           _body(
-            (_chinese ? card.effectEn : card.effectCn)[i],
+            (_chinese ? card.effectEn : card.effectCn)[index],
             references: true,
+            chineseText: !_chinese,
           ),
       ],
-      ..._faq(card.faq),
     ],
-  ];
+    tail: _faq(card.faq),
+  );
 
   List<Widget> _faq(List<Map<String, String>> entries) => [
-    if (entries.isNotEmpty)
-      _heading(
-        _chinese ? '常见问题 · ${entries.length}' : 'FAQ · ${entries.length}',
-      ),
+    if (entries.isNotEmpty) _heading(_chinese ? '卡牌裁定' : 'Card rulings'),
     for (final (index, entry) in entries.indexed) ...[
       const Divider(height: 1),
       ExpansionTile(
@@ -878,14 +1234,12 @@ class _WebReaderState extends State<WebReader> {
           children: [
             Text(
               _text(entry['q_en'] ?? '', entry['q_cn'] ?? ''),
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(height: 1.35),
+              style: const TextStyle(fontWeight: FontWeight.w600, height: 1.35),
             ),
             if (_bilingual)
               Text(
                 _chinese ? entry['q_en'] ?? '' : entry['q_cn'] ?? '',
-                style: Theme.of(context).textTheme.bodySmall,
+                style: const TextStyle(fontSize: 13),
               ),
           ],
         ),

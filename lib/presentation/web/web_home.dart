@@ -10,7 +10,6 @@ import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import 'web_language.dart';
-import 'web_navigation.dart';
 import 'web_style.dart';
 
 class WebHome extends StatefulWidget {
@@ -22,7 +21,6 @@ class WebHome extends StatefulWidget {
     required this.onLibrary,
     required this.onRoom,
     required this.onJoin,
-    required this.onSearch,
     required this.onInPlay,
   });
 
@@ -32,7 +30,6 @@ class WebHome extends StatefulWidget {
   final VoidCallback onLibrary;
   final VoidCallback onRoom;
   final VoidCallback onJoin;
-  final VoidCallback onSearch;
   final ValueChanged<String> onInPlay;
 
   @override
@@ -113,19 +110,6 @@ class _WebHomeState extends State<WebHome> {
                       ),
                     ],
                   ),
-                  if (!phone) ...[
-                    const SizedBox(height: 16),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 690),
-                        child: WebSearchButton(
-                          narrow: false,
-                          onPressed: widget.onSearch,
-                        ),
-                      ),
-                    ),
-                  ],
                   Padding(
                     padding: const EdgeInsets.only(top: 6, bottom: 19),
                     child: Wrap(
@@ -273,48 +257,71 @@ class _WebHomeState extends State<WebHome> {
     );
   }
 
-  Widget _references() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      FutureBuilder(
-        future: _pins,
-        builder: (context, snapshot) {
-          final pins = snapshot.data;
-          return _section(
-            'Pinned',
-            'Pin a card or general to keep it here.',
-            [
-              if (pins != null) ...[
-                ...pins.generals.map(RecentlyViewedCard.fromGeneral),
-                ...pins.library.map(RecentlyViewedCard.fromLibrary),
-              ],
+  Widget _references() => FutureBuilder<PinnedCards>(
+    future: _pins,
+    builder: (context, pinsSnapshot) => FutureBuilder<RecentlyViewed>(
+      future: _recent,
+      builder: (context, recentSnapshot) {
+        final pins = pinsSnapshot.data;
+        final recent = recentSnapshot.data?.cards ?? [];
+        final cards = [
+          if (pins != null) ...[
+            ...pins.generals.map(RecentlyViewedCard.fromGeneral),
+            ...pins.library.map(RecentlyViewedCard.fromLibrary),
+          ],
+        ];
+        if (pinsSnapshot.hasData &&
+            recentSnapshot.hasData &&
+            cards.isEmpty &&
+            recent.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.chinese ? '你的资料' : 'Your references',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const Divider(),
+              Text(
+                context.chinese
+                    ? '固定的卡牌和最近查看的内容将显示在这里。'
+                    : 'Pinned cards and recently viewed references appear here.',
+              ),
             ],
-            snapshot.connectionState == ConnectionState.waiting && pins == null,
-            failed: snapshot.hasError,
-            retry: () => setState(() => _pins = _home.getPinnedCards()),
           );
-        },
-      ),
-      const SizedBox(height: 26),
-      FutureBuilder(
-        future: _recent,
-        builder: (context, snapshot) => _section(
-          'Recently viewed',
-          'Cards and generals you read will appear here.',
-          snapshot.data?.cards ?? [],
-          snapshot.connectionState == ConnectionState.waiting &&
-              !snapshot.hasData,
-          failed: snapshot.hasError,
-          retry: () => setState(() => _recent = _home.getRecentlyViewed()),
-          action: snapshot.data?.isNotEmpty == true
-              ? TextButton(
-                  onPressed: _home.clearRecentlyViewed,
-                  child: const WebLabel('Clear'),
-                )
-              : null,
-        ),
-      ),
-    ],
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _section(
+              'Pinned',
+              'Pin a card or general to keep it here.',
+              cards,
+              pinsSnapshot.connectionState == ConnectionState.waiting &&
+                  !pinsSnapshot.hasData,
+              failed: pinsSnapshot.hasError,
+              retry: () => setState(() => _pins = _home.getPinnedCards()),
+            ),
+            const SizedBox(height: 26),
+            _section(
+              'Recently viewed',
+              'Cards and generals you read will appear here.',
+              recent,
+              recentSnapshot.connectionState == ConnectionState.waiting &&
+                  !recentSnapshot.hasData,
+              failed: recentSnapshot.hasError,
+              retry: () => setState(() => _recent = _home.getRecentlyViewed()),
+              action: recent.isNotEmpty
+                  ? TextButton(
+                      onPressed: _home.clearRecentlyViewed,
+                      child: const WebLabel('Clear'),
+                    )
+                  : null,
+            ),
+          ],
+        );
+      },
+    ),
   );
 
   Widget _section(

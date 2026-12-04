@@ -143,12 +143,6 @@ class _WorkspaceState extends State<_Workspace> {
   final _codexJump = ValueNotifier<WebCodexJump?>(null);
 
   WebLocation get _location => widget.location;
-  bool get _lookingUp => _location.section == WebSection.search;
-  WebLocation get _baseLocation => !_lookingUp
-      ? _location
-      : WebLocation.parse(_location.from ?? Uri(path: '/'));
-  FocusNode? _returnFocus;
-
   @override
   void initState() {
     super.initState();
@@ -160,20 +154,10 @@ class _WorkspaceState extends State<_Workspace> {
   void didUpdateWidget(_Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.location.uri != _location.uri) _track(_location);
-    if (oldWidget.location.section == WebSection.search && !_lookingUp) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_lookingUp && _returnFocus?.context != null) {
-          _returnFocus?.requestFocus();
-        }
-      });
-    }
   }
 
   void _track(WebLocation location) {
     _visited.add(location.section);
-    if (location.section == WebSection.search) {
-      _visited.add(_baseLocation.section);
-    }
     final id = location.id;
     if (id == null) return;
     final home = HomeService.instance;
@@ -205,37 +189,19 @@ class _WorkspaceState extends State<_Workspace> {
     String id, {
     int? skill,
   }) => widget.navigate(
-    WebLocation(
-      section,
-      category: category,
-      id: id,
-      skillIndex: skill,
-      from: section == WebSection.search ? _location.from : null,
-    ),
+    WebLocation(section, category: category, id: id, skillIndex: skill),
   );
 
   void _openSearch(SearchEntry entry) => _entry(
-    WebSection.search,
-    entry.category,
+    WebLocation.destination(entry.category),
+    entry.category == SearchCategory.skills
+        ? SearchCategory.generals
+        : entry.category,
     entry.id,
     skill: entry.skillIndex,
   );
 
-  void _closeSearch() => widget.navigate(_baseLocation);
-
-  void _backToResults() =>
-      widget.navigate(WebLocation(WebSection.search, from: _location.from));
-
-  void _focusSearch() {
-    if (!_lookingUp) {
-      _returnFocus = FocusManager.instance.primaryFocus;
-      widget.navigate(WebLocation(WebSection.search, from: _location.uri));
-    } else if (_location.id != null && MediaQuery.sizeOf(context).width < 930) {
-      _backToResults();
-    } else {
-      _search.focus.requestFocus();
-    }
-  }
+  void _focusSearch() => _search.focus.requestFocus();
 
   bool _handleSearchShortcut(KeyEvent event) {
     final keyboard = HardwareKeyboard.instance;
@@ -255,61 +221,36 @@ class _WorkspaceState extends State<_Workspace> {
     final controller = widget.room;
     return ListenableBuilder(
       listenable: controller ?? const AlwaysStoppedAnimation(null),
-      builder: (context, _) => Stack(
-        fit: StackFit.expand,
-        children: [
-          ExcludeSemantics(
-            excluding: _lookingUp,
-            child: ExcludeFocus(
-              excluding: _lookingUp,
-              child: WebFrame(
-                section: _baseLocation.section,
-                onNavigate: _navigate,
-                mode: widget.mode,
-                onTheme: widget.onTheme,
-                onLanguage: widget.onLanguage,
-                roomActive: controller?.room != null,
-                searchAction: _focusSearch,
-                filters: switch (_baseLocation.section) {
-                  WebSection.generals => _generalsFilter,
-                  WebSection.library => _libraryFilter,
-                  _ => null,
-                },
-                child: _content(),
-              ),
-            ),
-          ),
-          if (_lookingUp)
-            WebLookup(
-              search: _search,
-              room: controller?.room,
-              onClose: _closeSearch,
-              onOpen: _openSearch,
-              selectedId: _location.id,
-              selectedCategory: _location.category,
-              selectedSkill: _location.skillIndex,
-              toolbarActions: _preferences,
-              reader: _location.id != null && _location.category != null
-                  ? _reader(_location, _backToResults)
-                  : null,
-            ),
-        ],
+      builder: (context, _) => WebFrame(
+        section: _location.section,
+        onNavigate: _navigate,
+        mode: widget.mode,
+        onTheme: widget.onTheme,
+        onLanguage: widget.onLanguage,
+        roomActive: controller?.room != null,
+        search: WebLiveSearch(
+          search: _search,
+          onOpen: _openSearch,
+          inPlay: {
+            for (final player in controller?.room?.players ?? const [])
+              if (player.generalId case final String id) id,
+          },
+        ),
+        filters: switch (_location.section) {
+          WebSection.generals => _generalsFilter,
+          WebSection.library => _libraryFilter,
+          _ => null,
+        },
+        child: _content(),
       ),
     );
   }
-
-  List<Widget> get _preferences => [
-    WebLanguageToggle(onPressed: widget.onLanguage),
-    WebAppearance(mode: widget.mode, onTheme: widget.onTheme),
-  ];
 
   Widget _reader(WebLocation location, VoidCallback back) => WebReader(
     key: ValueKey((location.section, location.category, location.id)),
     location: location,
     onBack: back,
-    toolbarActions: location.section == WebSection.search
-        ? _preferences
-        : const [],
+    onCard: (id) => _entry(WebSection.library, SearchCategory.cards, id),
     onRuleIndex: (rule, chapterOnly) {
       _codexJump.value = (rule: rule, chapterOnly: chapterOnly);
       _navigate(WebSection.codex);
@@ -325,18 +266,15 @@ class _WorkspaceState extends State<_Workspace> {
 
   Widget _content() => LayoutBuilder(
     builder: (context, size) {
-      final location = _baseLocation;
+      final location = _location;
       final section = location.section;
       final read =
           location.id != null &&
           location.category != null &&
           (section != WebSection.room || widget.room?.room != null);
-      final catalog =
-          section == WebSection.generals || section == WebSection.library;
       final split =
-          size.maxWidth >= (catalog ? 930 : 800) &&
-          section != WebSection.home &&
-          (!catalog || read) &&
+          size.maxWidth >= 800 &&
+          (section == WebSection.room || section == WebSection.codex) &&
           (section != WebSection.room || widget.room?.room != null);
       final width = size.maxWidth;
       final outlineWidth = !split
@@ -366,10 +304,7 @@ class _WorkspaceState extends State<_Workspace> {
                       if (_visited.contains(tab))
                         TickerMode(
                           enabled: tab == section,
-                          child: _destination(
-                            tab,
-                            compact: catalog && split && tab == section,
-                          ),
+                          child: _destination(tab),
                         )
                       else
                         const SizedBox.shrink(),
@@ -404,8 +339,8 @@ class _WorkspaceState extends State<_Workspace> {
     },
   );
 
-  Widget _destination(WebSection tab, {required bool compact}) {
-    final selected = tab == _baseLocation.section ? _baseLocation.id : null;
+  Widget _destination(WebSection tab) {
+    final selected = tab == _location.section ? _location.id : null;
     return switch (tab) {
       WebSection.home => WebHome(
         room: widget.room,
@@ -421,20 +356,17 @@ class _WorkspaceState extends State<_Workspace> {
         onRoom: () => _navigate(WebSection.room),
         onJoin: () =>
             widget.navigate(const WebLocation(WebSection.room, joinRoom: true)),
-        onSearch: _focusSearch,
         onInPlay: (id) => _entry(WebSection.room, SearchCategory.generals, id),
       ),
       WebSection.generals => WebCatalog(
         controller: _generalsFilter,
         category: SearchCategory.generals,
-        compact: compact,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.generals, id),
       ),
       WebSection.library => WebCatalog(
         controller: _libraryFilter,
         category: SearchCategory.cards,
-        compact: compact,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.cards, id),
       ),
@@ -446,11 +378,10 @@ class _WorkspaceState extends State<_Workspace> {
       WebSection.room => WebRoom(
         controller: widget.room,
         invite: widget.invite,
-        joinRoom: _baseLocation.joinRoom,
+        joinRoom: _location.joinRoom,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.generals, id),
       ),
-      WebSection.search => const SizedBox.shrink(),
     };
   }
 }

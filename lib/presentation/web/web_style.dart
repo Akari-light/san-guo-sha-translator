@@ -9,6 +9,8 @@ ThemeData webTheme(Brightness brightness) {
   final mobile = dark ? AppTheme.darkTheme : AppTheme.lightTheme;
   final base = mobile.colorScheme;
   final colors = base.copyWith(
+    primary: dark ? const Color(0xff8bc7f4) : base.primary,
+    onPrimary: dark ? const Color(0xff07324c) : base.onPrimary,
     surfaceContainerLow: base.surface,
     surfaceContainerHighest: Color.alphaBlend(
       base.primary.withValues(alpha: dark ? .20 : .10),

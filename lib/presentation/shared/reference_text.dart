@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:sgs_sha/core/theme/app_theme.dart';
 import 'package:sgs_sha/core/widgets/inline_suit_text.dart';
 
+typedef ReferenceLinkBuilder =
+    Widget Function(String bracketText, bool isChinese);
+
 typedef ReferenceTap = void Function(String bracketText, bool isChinese);
 
 final RegExp _referenceTokenPattern = RegExp(
@@ -18,6 +21,7 @@ class ReferenceText extends StatelessWidget {
   final int? maxLines;
   final TextOverflow? overflow;
   final ReferenceTap? onReferenceTap;
+  final ReferenceLinkBuilder? linkBuilder;
 
   const ReferenceText({
     super.key,
@@ -28,6 +32,7 @@ class ReferenceText extends StatelessWidget {
     this.maxLines,
     this.overflow,
     this.onReferenceTap,
+    this.linkBuilder,
   });
 
   @override
@@ -43,6 +48,7 @@ class ReferenceText extends StatelessWidget {
           isDark: isDark,
           isChineseText: isChineseText,
           onReferenceTap: onReferenceTap,
+          linkBuilder: linkBuilder,
         ),
       ),
       maxLines: maxLines,
@@ -57,6 +63,7 @@ List<InlineSpan> _buildReferenceSpans({
   required bool isDark,
   required bool isChineseText,
   ReferenceTap? onReferenceTap,
+  ReferenceLinkBuilder? linkBuilder,
 }) {
   final matches = _referenceTokenPattern
       .allMatches(text)
@@ -80,6 +87,17 @@ List<InlineSpan> _buildReferenceSpans({
     }
 
     final token = match.group(0)!;
+    if (linkBuilder != null) {
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: linkBuilder(token, _isChineseReference(token, isChineseText)),
+        ),
+      );
+      cursor = match.end;
+      continue;
+    }
     final linkColor = _referenceColor(token, isDark);
     final referenceTap = onReferenceTap;
     final canTap = referenceTap != null;
