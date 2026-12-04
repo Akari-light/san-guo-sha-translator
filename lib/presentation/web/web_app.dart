@@ -281,6 +281,7 @@ class _WorkspaceState extends State<_Workspace> {
         onGenerals: () => _navigate(WebSection.generals),
         onLibrary: () => _navigate(WebSection.library),
         onRoom: () => _navigate(WebSection.room),
+        onInPlay: (id) => _entry(WebSection.room, SearchCategory.generals, id),
       ),
       WebSection.generals => WebCatalog(
         category: SearchCategory.generals,
