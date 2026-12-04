@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,8 @@ import 'core/theme/app_theme.dart';
 import 'core/services/home_service.dart';
 import 'core/services/recently_viewed_service.dart';
 import 'core/navigation/app_router.dart';
+import 'core/navigation/game_session_scope.dart';
+import 'features/game_session/domain/models/pending_session_selection.dart';
 
 // Features: Navigation and Screens
 import 'features/home/presentation/screens/home_screen.dart';
@@ -14,15 +17,15 @@ import 'features/generals/presentation/screens/general_screen.dart';
 import 'features/generals/presentation/screens/general_detail_screen.dart';
 import 'features/library/presentation/screens/library_screen.dart';
 import 'features/library/presentation/screens/library_detail_screen.dart';
-import 'features/ai/presentation/screens/scanner_screen.dart';
+import 'features/ai/presentation/screens/platform_scanner.dart';
 import 'features/codex/presentation/screens/codex_screen.dart';
 import 'features/codex/presentation/screens/codex_entry_screen.dart'; // LangToggle
-import 'features/game_session/data/repositories/local_room_game_session_repository.dart';
+import 'features/game_session/data/repositories/platform_room_repository.dart';
 import 'features/game_session/presentation/screens/game_session_shell_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  if (!kIsWeb) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
   final prefs = await SharedPreferences.getInstance();
   final savedTheme = prefs.getString('theme_mode') ?? 'system';
@@ -64,6 +67,15 @@ class _MainAppState extends State<MainApp> {
     if (mounted) setState(() => _themeMode = mode);
   }
 
+  Future<void> _openRoom(BuildContext context, PendingSessionSelection? selection) async {
+    final repository = nativeRoomRepository;
+    if (repository == null) return;
+    await Navigator.of(context).push(detailRoute(GameSessionShellScreen(
+      repository: repository,
+      pendingSelection: selection,
+    )));
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -72,10 +84,14 @@ class _MainAppState extends State<MainApp> {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
-      home: SplashScreen(
-        themeMode: _themeMode,
-        onThemeChanged: _updateTheme,
+      builder: (context, child) => GameSessionScope(
+        repository: nativeRoomRepository,
+        open: _openRoom,
+        child: child!,
       ),
+      home: kIsWeb
+          ? MainNavigationScreen(currentMode: _themeMode, onThemeChanged: _updateTheme)
+          : SplashScreen(themeMode: _themeMode, onThemeChanged: _updateTheme),
     );
   }
 }
@@ -256,17 +272,16 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
+enum _Destination { codex, generals, library, discover, home }
+
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
-  int _selectedIndex = 4;
-  int _previousIndex = 4;
+  _Destination _selected = _Destination.home;
+  _Destination _previous = _Destination.home;
 
   bool _scannerShowsNavBar = false;
 
   // ── Double-back-to-exit
   DateTime? _lastBackPress;
-
-  // ── Discover tab index constant — single source of truth.
-  static const int _discoverTabIndex = 3;
 
   // ── Generals search
   bool _isSearchingGenerals = false;
@@ -291,9 +306,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   bool _libraryFilterActive = false;
   VoidCallback? _openLibraryFilter;
 
-  // ── Screen list — built once, never recreated
-  late final List<Widget> _staticScreens;
-
   // ── Scanner activation notifier — replaces the isActive parameter.
   //    The old _buildScreens() created a NEW ScannerScreen widget on every
   //    setState() because isActive was a constructor parameter that changed.
@@ -303,19 +315,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   // Built once in initState, returned on every build. ScannerScreen is
   // never recreated — it listens to _scannerActiveNotifier instead.
-  late final List<Widget> _allScreens;
+  late final Map<_Destination, Widget> _screens;
+  late final List<_Destination> _destinations = _screens.keys.toList(growable: false);
 
-  List<Widget> _buildScreens() => _allScreens;
+  int get _navigationIndex => _destinations.indexOf(_selected);
 
   @override
   void initState() {
     super.initState();
-    _staticScreens = [
-      CodexScreen(
+    _screens = {
+      _Destination.codex: CodexScreen(
         searchNotifier: _codexSearchNotifier,
         showChineseNotifier: _codexLangNotifier,
       ),
-      GeneralScreen(
+      _Destination.generals: GeneralScreen(
         searchNotifier: _generalsSearchNotifier,
         onFilterStateChanged: (isActive) =>
             setState(() => _generalsFilterActive = isActive),
@@ -323,33 +336,26 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onLibraryCardTap: (id) => _pushCard(id, RecordType.library),
         onCardTap: _pushCard,
       ),
-      LibraryScreen(
+      _Destination.library: LibraryScreen(
         searchNotifier: _librarySearchNotifier,
         onFilterStateChanged: (isActive) =>
             setState(() => _libraryFilterActive = isActive),
         onRegisterSheetOpener: (opener) => _openLibraryFilter = opener,
         onCardTap: _pushCard,
       ),
-      HomeScreen(
+      if (!kIsWeb)
+        _Destination.discover: ScannerScreen(
+          onCardTap: _pushCard,
+          onBack: () => _switchTab(_previous),
+          onNavBarVisibilityChanged: (visible) =>
+              setState(() => _scannerShowsNavBar = visible),
+          activeNotifier: _scannerActiveNotifier,
+        ),
+      _Destination.home: HomeScreen(
         onGeneralTap: (id) => _pushCard(id, RecordType.general),
         onLibraryTap: (id) => _pushCard(id, RecordType.library),
       ),
-    ];
-    // App starts on Home (index 4). Scanner starts dormant because
-    // _scannerActiveNotifier is false. It activates when _switchTab(3) fires.
-    _allScreens = [
-      _staticScreens[0], // Codex
-      _staticScreens[1], // Generals
-      _staticScreens[2], // Library
-      ScannerScreen(
-        onCardTap: _pushCard,
-        onBack: () => setState(() => _selectedIndex = _previousIndex),
-        onNavBarVisibilityChanged: (visible) =>
-            setState(() => _scannerShowsNavBar = visible),
-        activeNotifier: _scannerActiveNotifier,
-      ),
-      _staticScreens[3], // Home
-    ];
+    };
   }
 
   @override
@@ -365,18 +371,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     super.dispose();
   }
 
-  /// Switches to [index]. Scanner camera starts/stops automatically
-  /// via its isActive parameter reacting to _selectedIndex changes.
-  void _switchTab(int index) {
-    if (index == _selectedIndex) {
-      if (index == 1) _openGeneralsFilter?.call();
-      if (index == 2) _openLibraryFilter?.call();
+  void _switchTab(_Destination destination) {
+    if (destination == _selected) {
+      if (destination == _Destination.generals) _openGeneralsFilter?.call();
+      if (destination == _Destination.library) _openLibraryFilter?.call();
       return;
     }
 
     setState(() {
-      _previousIndex = _selectedIndex;
-      _selectedIndex = index;
+      _previous = _selected;
+      _selected = destination;
       _scannerShowsNavBar = false;
       _isSearching = false;
       _isSearchingGenerals = false;
@@ -389,7 +393,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       _codexSearchController.clear();
     });
     // Update scanner activation AFTER setState — no widget recreation needed.
-    _scannerActiveNotifier.value = (index == _discoverTabIndex);
+    _scannerActiveNotifier.value = (destination == _Destination.discover);
   }
 
   Future<void> _pushCard(String id, RecordType type) async {
@@ -417,16 +421,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   Future<void> _openGameSession() async {
     if (!mounted) return;
-    await Navigator.of(context).push(
-      detailRoute(const GameSessionShellScreen()),
-    );
+    await GameSessionScope.maybeOf(context)?.open(context, null);
     if (mounted) setState(() {});
   }
 
   // ── AppBar title ──────────────────────────────────────────────────────────
 
   Widget _buildAppBarTitle() {
-    if (_selectedIndex == 0 && _isSearchingCodex) {
+    if (_selected == _Destination.codex && _isSearchingCodex) {
       return TextField(
         controller: _codexSearchController,
         autofocus: true,
@@ -439,7 +441,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onChanged: (v) => _codexSearchNotifier.value = v,
       );
     }
-    if (_selectedIndex == 1 && _isSearchingGenerals) {
+    if (_selected == _Destination.generals && _isSearchingGenerals) {
       return TextField(
         controller: _generalsSearchController,
         autofocus: true,
@@ -452,7 +454,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onChanged: (v) => _generalsSearchNotifier.value = v,
       );
     }
-    if (_selectedIndex == 2 && _isSearching) {
+    if (_selected == _Destination.library && _isSearching) {
       return TextField(
         controller: _searchController,
         autofocus: true,
@@ -480,21 +482,22 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             isDark ? Brightness.light : Brightness.dark,
       ),
       child: PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (_, _) {
+      canPop: kIsWeb && _selected == _Destination.home,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
         // Scanner tab: scanner's inner PopScope (canPop: false) handles
         // everything — adjusting→live or live→onBack(). Both PopScopes fire
         // on a back press, but the scanner's onBack callback already switches
         // the tab via setState, so we just return here to avoid double-handling.
-        if (_selectedIndex == _discoverTabIndex) {
+        if (_selected == _Destination.discover) {
           return;
         }
 
         // All other tabs: back navigates to Home first.
-        if (_selectedIndex != 4) {
+        if (_selected != _Destination.home) {
           setState(() {
-            _previousIndex = _selectedIndex;
-            _selectedIndex = 4;
+            _previous = _selected;
+            _selected = _Destination.home;
             _isSearching = false;
             _isSearchingGenerals = false;
             _isSearchingCodex = false;
@@ -508,6 +511,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           return;
         }
 
+        if (kIsWeb) return;
         // Already on Home — double-back to exit.
         final now = DateTime.now();
         final lastPress = _lastBackPress;
@@ -527,13 +531,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         }
       },
       child: Scaffold(
-        appBar: (_selectedIndex == _discoverTabIndex && !_scannerShowsNavBar)
+        appBar: (_selected == _Destination.discover && !_scannerShowsNavBar)
             ? null
             : AppBar(
                 title: _buildAppBarTitle(),
                 actions: [
                   // ── Codex: search icon
-                  if (_selectedIndex == 0)
+                  if (_selected == _Destination.codex)
                     IconButton(
                       icon: Icon(_isSearchingCodex ? Icons.close : Icons.search),
                       onPressed: () {
@@ -548,7 +552,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     ),
 
                   // ── Codex: lang toggle
-                  if (_selectedIndex == 0)
+                  if (_selected == _Destination.codex)
                     ValueListenableBuilder<bool>(
                       valueListenable: _codexLangNotifier,
                       builder: (context, showChinese, _) {
@@ -567,7 +571,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     ),
 
                   // ── Generals: search
-                  if (_selectedIndex == 1)
+                  if (_selected == _Destination.generals)
                     IconButton(
                       icon: Icon(_isSearchingGenerals ? Icons.close : Icons.search),
                       onPressed: () {
@@ -582,7 +586,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     ),
 
                   // ── Library: search
-                  if (_selectedIndex == 2)
+                  if (_selected == _Destination.library)
                     IconButton(
                       icon: Icon(_isSearching ? Icons.close : Icons.search),
                       onPressed: () {
@@ -597,7 +601,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     ),
 
                   // ── Generals: filter
-                  if (_selectedIndex == 1)
+                  if (_selected == _Destination.generals)
                     IconButton(
                       icon: Icon(Icons.filter_list,
                           color: _generalsFilterActive ? Colors.orange : null),
@@ -605,7 +609,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     ),
 
                   // ── Library: filter
-                  if (_selectedIndex == 2)
+                  if (_selected == _Destination.library)
                     IconButton(
                       icon: Icon(Icons.filter_list,
                           color: _libraryFilterActive ? Colors.orange : null),
@@ -613,9 +617,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     ),
 
                   // ── Theme menu (all tabs)
+                  if (GameSessionScope.maybeOf(context)?.repository case final repository?)
                   StreamBuilder(
-                    stream: LocalRoomGameSessionRepository.instance.watchRoom(),
-                    initialData: LocalRoomGameSessionRepository.instance.currentRoom,
+                    stream: repository.watchRoom(),
+                    initialData: repository.currentRoom,
                     builder: (context, snapshot) {
                       final hasActiveRoom = snapshot.data != null;
                       return Stack(
@@ -666,18 +671,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   ),
                 ],
               ),
-        body: IndexedStack(index: _selectedIndex, children: _buildScreens()),
+        body: IndexedStack(index: _navigationIndex, children: _screens.values.toList(growable: false)),
         bottomNavigationBar:
-            (_selectedIndex == _discoverTabIndex && !_scannerShowsNavBar)
+            (_selected == _Destination.discover && !_scannerShowsNavBar)
                 ? null
                 : SafeArea(
                     top: false,
                     child: BottomNavigationBar(
                       type: BottomNavigationBarType.fixed,
-                      currentIndex: _selectedIndex,
+                      currentIndex: _navigationIndex,
                       // ── KEY FIX: all tab switches go through _switchTab()
                       // which correctly calls pause()/resume() on the scanner.
-                      onTap: _switchTab,
+                      onTap: (index) => _switchTab(_destinations[index]),
                       items: [
                         BottomNavigationBarItem(
                           icon: Padding(
@@ -732,7 +737,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                           ),
                           label: 'Library',
                         ),
-                        BottomNavigationBarItem(
+                        if (!kIsWeb) BottomNavigationBarItem(
                           icon: Padding(
                             padding: const EdgeInsets.only(bottom: 4),
                             child: const Icon(Icons.travel_explore),
@@ -763,13 +768,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   String _getAppBarTitle() {
-    switch (_selectedIndex) {
-      case 0:  return 'Codex';
-      case 1:  return 'Generals';
-      case 2:  return 'Library';
-      case 3:  return 'Discover';
-      case 4:  return '殺 - Stop Hesitating, Attack!';
-      default: return '殺';
+    switch (_selected) {
+      case _Destination.codex:  return 'Codex';
+      case _Destination.generals:  return 'Generals';
+      case _Destination.library:  return 'Library';
+      case _Destination.discover:  return 'Discover';
+      case _Destination.home:  return '殺 - Stop Hesitating, Attack!';
     }
   }
 }

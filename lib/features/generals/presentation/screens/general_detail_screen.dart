@@ -9,10 +9,9 @@ import '../../../../core/services/recently_viewed_service.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/navigation/app_router.dart';
+import '../../../../core/navigation/game_session_scope.dart';
 import '../../../../core/widgets/inline_suit_text.dart';
-import '../../../game_session/data/repositories/local_room_game_session_repository.dart';
 import '../../../game_session/domain/models/pending_session_selection.dart';
-import '../../../game_session/presentation/screens/game_session_shell_screen.dart';
 import '../../../library/data/repository/library_loader.dart';
 import '../../../library/presentation/screens/library_detail_screen.dart';
 import '../../../reference/services/resolver_service.dart';
@@ -231,7 +230,9 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
   }
 
   Future<void> _useInGameSession() async {
-    final sessionRepository = LocalRoomGameSessionRepository.instance;
+    final session = GameSessionScope.maybeOf(context);
+    final sessionRepository = session?.repository;
+    if (session == null || sessionRepository == null) return;
     final selection = PendingSessionSelection(
       generalId: _activeCard.id,
       skinId: _skinIndex == 0 || _skins.isEmpty
@@ -253,9 +254,7 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
       return;
     }
     if (!mounted) return;
-    await Navigator.of(
-      context,
-    ).push(detailRoute(GameSessionShellScreen(pendingSelection: selection)));
+    await session.open(context, selection);
   }
 
   Future<void> _openLibraryReference(String id) async {
@@ -288,7 +287,8 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
     final card = _activeCard;
     final fc = AppTheme.factionColor(card.faction);
     final refs = _isEnglish ? _refsEn : _refsCn;
-    final sessionRepository = LocalRoomGameSessionRepository.instance;
+    final session = GameSessionScope.maybeOf(context);
+    final sessionRepository = session?.repository;
 
     return Scaffold(
       appBar: AppBar(
@@ -301,7 +301,7 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
         ),
         centerTitle: true,
         actions: [
-          IconButton(
+          if (sessionRepository != null) IconButton(
             icon: Icon(
               sessionRepository.hasActiveSession
                   ? Icons.groups_2

@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 
-import '../../data/repositories/local_room_game_session_repository.dart';
+import '../../domain/contracts/game_session_repository.dart';
 import '../../domain/models/pending_session_selection.dart';
 import '../controllers/game_session_controller.dart';
 import 'game_session_launcher_screen.dart';
-import 'game_session_qr_scanner_screen.dart';
+import 'platform_room_qr_scanner.dart';
 import 'game_session_room_screen.dart';
 
 class GameSessionShellScreen extends StatefulWidget {
   const GameSessionShellScreen({
     super.key,
+    required this.repository,
     this.pendingSelection,
   });
 
+  final GameSessionRepository repository;
   final PendingSessionSelection? pendingSelection;
 
   @override
@@ -28,7 +30,7 @@ class _GameSessionShellScreenState extends State<GameSessionShellScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _controller = GameSessionController(
-      repository: LocalRoomGameSessionRepository.instance,
+      repository: widget.repository,
       pendingSelection: widget.pendingSelection,
     );
   }

@@ -29,13 +29,16 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/data/
+    - assets/data/characters_index.json
+    - assets/data/skills.json
     - assets/data/generals/
     - assets/data/library/
     - assets/data/ruleset/
-    - assets/data/general_embeddings.bin    
+    - path: assets/data/general_embeddings.bin
+      platforms: [android, ios, linux, macos, windows]
     - assets/images/
     - assets/images/generals/
     - assets/images/library/
     - assets/images/miscellaneous/
-    - assets/models/
+    - path: assets/models/mobilenet_v2.tflite
+      platforms: [android, ios, linux, macos, windows]
