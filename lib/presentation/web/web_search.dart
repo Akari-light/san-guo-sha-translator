@@ -86,8 +86,9 @@ class WebSearchField extends StatelessWidget {
   Widget build(BuildContext context) => Focus(
     canRequestFocus: false,
     onKeyEvent: (_, event) {
-      if (event is KeyUpEvent || !search.field.value.composing.isCollapsed)
+      if (event is KeyUpEvent || !search.field.value.composing.isCollapsed) {
         return KeyEventResult.ignored;
+      }
       switch (event.logicalKey) {
         case LogicalKeyboardKey.arrowDown:
           search.move(1);
@@ -123,6 +124,7 @@ class WebSearchField extends StatelessWidget {
                 ),
         ),
         onChanged: (_) => search.update(),
+        onEditingComplete: () {},
         onSubmitted: (_) => search.choose(onOpen),
       ),
     ),

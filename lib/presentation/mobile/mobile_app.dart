@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -18,12 +15,10 @@ import 'package:sgs_sha/presentation/mobile/generals/screens/general_screen.dart
 import 'package:sgs_sha/presentation/mobile/generals/screens/general_detail_screen.dart';
 import 'package:sgs_sha/presentation/mobile/library/screens/library_screen.dart';
 import 'package:sgs_sha/presentation/mobile/library/screens/library_detail_screen.dart';
-import 'package:sgs_sha/presentation/mobile/ai/screens/platform_scanner.dart';
+import 'ai/screens/scanner_screen.dart';
 import 'package:sgs_sha/presentation/mobile/codex/screens/codex_screen.dart';
 import 'package:sgs_sha/presentation/mobile/codex/screens/codex_entry_screen.dart'; // LangToggle
 
-const _buildRevision = String.fromEnvironment('SHA_BUILD_REVISION');
-const _releaseChannel = String.fromEnvironment('SHA_CHANNEL');
 // ─────────────────────────────────────────────────────────────────────────────
 // Splash Screen
 //
@@ -244,11 +239,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
-    if (kIsWeb && Uri.base.queryParameters['room'] != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_openGameSession());
-      });
-    }
     _screens = {
       _Destination.codex: CodexScreen(
         searchNotifier: _codexSearchNotifier,
@@ -269,8 +259,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onRegisterSheetOpener: (opener) => _openLibraryFilter = opener,
         onCardTap: _pushCard,
       ),
-      if (!kIsWeb)
-        _Destination.discover: ScannerScreen(
+      _Destination.discover: ScannerScreen(
           onCardTap: _pushCard,
           onBack: () => _switchTab(_previous),
           onNavBarVisibilityChanged: (visible) =>
@@ -363,7 +352,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             isDark ? Brightness.light : Brightness.dark,
       ),
       child: PopScope(
-      canPop: kIsWeb && _selected == _Destination.home,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         // Scanner tab: scanner's inner PopScope (canPop: false) handles
@@ -383,7 +372,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           return;
         }
 
-        if (kIsWeb) return;
         // Already on Home — double-back to exit.
         final now = DateTime.now();
         final lastPress = _lastBackPress;
@@ -484,16 +472,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     },
                   ),
 
-                  if (kIsWeb && _buildRevision.isNotEmpty && _releaseChannel != 'production')
-                    IconButton(
-                      tooltip: 'Build information',
-                      icon: const Icon(Icons.info_outline),
-                      onPressed: () => showAboutDialog(
-                        context: context,
-                        applicationName: 'SHA',
-                        applicationVersion: '$_releaseChannel • $_buildRevision',
-                      ),
-                    ),
                   PopupMenuButton<ThemeMode>(
                     icon: Icon(_getThemeIcon(widget.currentMode)),
                     onSelected: (mode) => widget.onThemeChanged(mode),
@@ -580,7 +558,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                           ),
                           label: 'Library',
                         ),
-                        if (!kIsWeb) BottomNavigationBarItem(
+                        BottomNavigationBarItem(
                           icon: Padding(
                             padding: const EdgeInsets.only(bottom: 4),
                             child: const Icon(Icons.travel_explore),

@@ -14,16 +14,10 @@ import 'web_navigation.dart';
 import 'web_style.dart';
 
 class WebReader extends StatefulWidget {
-  const WebReader({
-    super.key,
-    required this.location,
-    this.onBack,
-    this.generalAction,
-  });
+  const WebReader({super.key, required this.location, this.onBack});
 
   final WebLocation location;
   final VoidCallback? onBack;
-  final Widget Function(GeneralCard)? generalAction;
 
   @override
   State<WebReader> createState() => _WebReaderState();
@@ -199,7 +193,6 @@ class _WebReaderState extends State<WebReader> {
         [card.faction, card.expansion.labelEn, '${card.health} HP'].join(' · '),
         image: card.imagePath,
       ),
-      if (widget.generalAction case final action?) action(card),
       if (card.skills.isNotEmpty) _heading(_chinese ? '技能' : 'Skills'),
       if (highlighted != null) _skill(card, highlighted, highlighted: true),
       for (final (index, _) in card.skills.indexed)
@@ -211,9 +204,6 @@ class _WebReaderState extends State<WebReader> {
             _text(token['name_en'] ?? '', token['name_cn'] ?? ''),
             style: Theme.of(context).textTheme.titleSmall,
           ),
-          _body(
-            _text(token['description_en'] ?? '', token['description_cn'] ?? ''),
-          ),
         ],
       ],
       ..._faq(card.faq),
@@ -223,6 +213,11 @@ class _WebReaderState extends State<WebReader> {
   Widget _skill(GeneralCard card, int index, {bool highlighted = false}) {
     final skill = card.skills[index];
     final theme = Theme.of(context);
+    final kind = _chinese ? skill.skillType.labelCn : skill.skillType.labelEn;
+    final details = [
+      if (!_chinese && skill.nameCn.isNotEmpty) skill.nameCn,
+      if (kind.isNotEmpty) kind,
+    ].join(' · ');
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: EdgeInsets.all(highlighted ? 12 : 0),
@@ -241,13 +236,8 @@ class _WebReaderState extends State<WebReader> {
             _text(skill.nameEn, skill.nameCn),
             style: theme.textTheme.titleMedium,
           ),
-          Text(
-            [
-              if (!_chinese && skill.nameCn.isNotEmpty) skill.nameCn,
-              _chinese ? skill.skillType.labelCn : skill.skillType.labelEn,
-            ].join(' · '),
-            style: theme.textTheme.labelMedium,
-          ),
+          if (details.isNotEmpty)
+            Text(details, style: theme.textTheme.labelMedium),
           const SizedBox(height: 5),
           _body(_text(skill.descriptionEn, skill.descriptionCn)),
         ],

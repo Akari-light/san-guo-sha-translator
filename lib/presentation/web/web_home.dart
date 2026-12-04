@@ -163,7 +163,7 @@ class _WebHomeState extends State<WebHome> {
           Expanded(
             child: Text(title, style: Theme.of(context).textTheme.titleLarge),
           ),
-          if (action != null) action,
+          ?action,
         ],
       ),
       const Divider(),
@@ -232,8 +232,9 @@ class _WebHomeState extends State<WebHome> {
                 final assigned = room.orderedPlayers.where(
                   (player) => cards.containsKey(player.generalId),
                 );
-                if (assigned.isEmpty)
+                if (assigned.isEmpty) {
                   return const Text('No generals selected yet.');
+                }
                 return Column(
                   children: [
                     for (final player in assigned)
@@ -258,7 +259,7 @@ class _WebHomeState extends State<WebHome> {
               onPressed: widget.onRoom,
               icon: const Icon(Icons.groups_outlined),
               label: Text(
-                room == null ? 'Open room' : 'View room ' + room.roomCode,
+                room == null ? 'Open room' : 'View room ${room.roomCode}',
               ),
             ),
           ),
@@ -291,7 +292,7 @@ class _BrowseBanner extends StatelessWidget {
                   right: 0,
                   width: size.maxWidth * .47,
                   child: const WebArtwork(
-                    'assets/images/library/basic_kill.webp',
+                    'assets/images/generals/JX_SHU001.webp',
                     fit: BoxFit.cover,
                   ),
                 ),

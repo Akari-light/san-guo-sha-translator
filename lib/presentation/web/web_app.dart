@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/services/home_service.dart';
 import '../../features/game_session/application/game_session_controller.dart';
@@ -14,8 +15,8 @@ import 'web_room.dart';
 import 'web_search.dart';
 import 'web_style.dart';
 
-class WebApp extends StatefulWidget {
-  const WebApp({
+class PlatformShell extends StatefulWidget {
+  const PlatformShell({
     super.key,
     required this.repository,
     required this.mode,
@@ -27,10 +28,10 @@ class WebApp extends StatefulWidget {
   final ValueChanged<ThemeMode> onTheme;
 
   @override
-  State<WebApp> createState() => _WebAppState();
+  State<PlatformShell> createState() => _PlatformShellState();
 }
 
-class _WebAppState extends State<WebApp> {
+class _PlatformShellState extends State<PlatformShell> {
   late final String? _invite = Uri.base.queryParameters.containsKey('room')
       ? Uri.base.removeFragment().toString()
       : null;
@@ -52,7 +53,7 @@ class _WebAppState extends State<WebApp> {
   };
 
   @override
-  void didUpdateWidget(WebApp oldWidget) {
+  void didUpdateWidget(PlatformShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.mode != widget.mode) _router.refresh();
   }
@@ -108,6 +109,7 @@ class _WorkspaceState extends State<_Workspace> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleSearchShortcut);
     _track(_location);
   }
 
@@ -134,6 +136,7 @@ class _WorkspaceState extends State<_Workspace> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleSearchShortcut);
     _search.dispose();
     super.dispose();
   }
@@ -159,12 +162,28 @@ class _WorkspaceState extends State<_Workspace> {
   void _focusSearch() {
     if (_location.section != WebSection.search) {
       _navigate(WebSection.search);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _location.section == WebSection.search) {
+          _search.focus.requestFocus();
+        }
+      });
     } else {
       if (_location.id != null && MediaQuery.sizeOf(context).width < 900) {
         _navigate(WebSection.search);
       }
       _search.focus.requestFocus();
     }
+  }
+
+  bool _handleSearchShortcut(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.keyK ||
+        !(keyboard.isControlPressed || keyboard.isMetaPressed)) {
+      return false;
+    }
+    _focusSearch();
+    return true;
   }
 
   @override

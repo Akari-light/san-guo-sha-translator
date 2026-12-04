@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../features/search/domain/reference_search_index.dart';
 
@@ -29,7 +28,7 @@ class WebLocation {
       '',
       if (section != WebSection.home || id != null) section.name,
       if (category != null) category!.name,
-      if (id != null) id!,
+      ?id,
     ],
     queryParameters: skillIndex == null ? null : {'skill': '$skillIndex'},
   );
@@ -151,106 +150,92 @@ class WebFrame extends StatelessWidget {
         roomActive: roomActive,
         onNavigate: onNavigate,
       );
-      return CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-              _search,
-          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _search,
-        },
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
-            drawer: narrow ? Drawer(child: navigation) : null,
-            body: Row(
-              children: [
-                if (!narrow)
-                  SizedBox(width: expanded ? 202 : 64, child: navigation),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Material(
-                        color: Theme.of(context).colorScheme.surface,
-                        child: SafeArea(
-                          bottom: false,
-                          child: SizedBox(
-                            height: 65,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: narrow ? 8 : 20,
+      return Scaffold(
+        drawer: narrow ? Drawer(child: navigation) : null,
+        body: Row(
+          children: [
+            if (!narrow)
+              SizedBox(width: expanded ? 202 : 64, child: navigation),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Material(
+                    color: Theme.of(context).colorScheme.surface,
+                    child: SafeArea(
+                      bottom: false,
+                      child: SizedBox(
+                        height: 65,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: narrow ? 8 : 20,
+                          ),
+                          child: Row(
+                            children: [
+                              if (narrow)
+                                Builder(
+                                  builder: (context) => IconButton(
+                                    tooltip: 'Open navigation',
+                                    onPressed: Scaffold.of(context).openDrawer,
+                                    icon: const Icon(Icons.menu),
+                                  ),
+                                )
+                              else ...[
+                                Text(
+                                  section.label,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                                const SizedBox(width: 24),
+                              ],
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 640,
+                                    ),
+                                    child:
+                                        searchField ??
+                                        _SearchButton(
+                                          onPressed: _search,
+                                          narrow: narrow,
+                                        ),
+                                  ),
+                                ),
                               ),
-                              child: Row(
-                                children: [
-                                  if (narrow)
-                                    Builder(
-                                      builder: (context) => IconButton(
-                                        tooltip: 'Open navigation',
-                                        onPressed: Scaffold.of(
-                                          context,
-                                        ).openDrawer,
-                                        icon: const Icon(Icons.menu),
-                                      ),
-                                    )
-                                  else ...[
-                                    Text(
-                                      section.label,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleSmall,
+                              PopupMenuButton<ThemeMode>(
+                                tooltip: 'Appearance',
+                                icon: Icon(
+                                  mode == ThemeMode.dark
+                                      ? Icons.dark_mode_outlined
+                                      : Icons.contrast,
+                                ),
+                                onSelected: onTheme,
+                                itemBuilder: (context) => [
+                                  for (final (value, label) in const [
+                                    (ThemeMode.system, 'System'),
+                                    (ThemeMode.light, 'Light'),
+                                    (ThemeMode.dark, 'Dark'),
+                                  ])
+                                    CheckedPopupMenuItem(
+                                      value: value,
+                                      checked: mode == value,
+                                      child: Text(label),
                                     ),
-                                    const SizedBox(width: 24),
-                                  ],
-                                  Expanded(
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 640,
-                                        ),
-                                        child:
-                                            searchField ??
-                                            _SearchButton(
-                                              onPressed: _search,
-                                              narrow: narrow,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                  PopupMenuButton<ThemeMode>(
-                                    tooltip: 'Appearance',
-                                    icon: Icon(
-                                      mode == ThemeMode.dark
-                                          ? Icons.dark_mode_outlined
-                                          : Icons.contrast,
-                                    ),
-                                    onSelected: onTheme,
-                                    itemBuilder: (context) => [
-                                      for (final (value, label) in const [
-                                        (ThemeMode.system, 'System'),
-                                        (ThemeMode.light, 'Light'),
-                                        (ThemeMode.dark, 'Dark'),
-                                      ])
-                                        CheckedPopupMenuItem(
-                                          value: value,
-                                          checked: mode == value,
-                                          child: Text(label),
-                                        ),
-                                    ],
-                                  ),
                                 ],
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),
-                      const Divider(height: 1),
-                      Expanded(child: child),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  const Divider(height: 1),
+                  Expanded(child: child),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       );
     },

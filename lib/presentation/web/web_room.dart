@@ -146,7 +146,9 @@ class _WebRoomState extends State<WebRoom> {
       children: [
         WebPaneTitle(
           'Room ${room.roomCode}',
-          subtitle: '${room.players.length} players',
+          subtitle: room.players.length == 1
+              ? '1 player'
+              : '${room.players.length} players',
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -383,8 +385,9 @@ class _GeneralPickerState extends State<_GeneralPicker> {
                   );
                 }
                 final index = snapshot.data;
-                if (index == null)
+                if (index == null) {
                   return const Center(child: CircularProgressIndicator());
+                }
                 final entries = _query.trim().isEmpty
                     ? index.entries
                           .where(
@@ -393,8 +396,9 @@ class _GeneralPickerState extends State<_GeneralPicker> {
                           )
                           .toList()
                     : index.search(_query, {SearchCategory.generals});
-                if (entries.isEmpty)
+                if (entries.isEmpty) {
                   return const Center(child: Text('No matching generals.'));
+                }
                 return ListView.builder(
                   itemCount: entries.length,
                   itemBuilder: (context, index) {
