@@ -27,6 +27,11 @@ typedef _GalleryPosition = ({_GridGeometry geometry, double offset});
 
 enum _Sort { defaultOrder, name, cardId, power }
 
+class WebCatalogController extends ChangeNotifier {
+  WebCatalogState? state;
+  void refresh() => notifyListeners();
+}
+
 class WebCatalog extends StatefulWidget {
   const WebCatalog({
     super.key,
@@ -34,26 +39,24 @@ class WebCatalog extends StatefulWidget {
     required this.selectedId,
     required this.onOpen,
     this.compact = false,
+    required this.controller,
   });
 
   final SearchCategory category;
   final String? selectedId;
   final ValueChanged<String> onOpen;
   final bool compact;
+  final WebCatalogController controller;
 
   @override
-  State<WebCatalog> createState() => _WebCatalogState();
+  State<WebCatalog> createState() => WebCatalogState();
 }
 
-class _WebCatalogState extends State<WebCatalog> {
+class WebCatalogState extends State<WebCatalog> {
   late Future<List<Object>> _items = _load();
-  late final _scroll = ScrollController()..addListener(_checkControls);
-  final _filterButton = GlobalKey();
-  final _filterFocus = FocusNode();
+  final _scroll = ScrollController();
   final _controlRevision = ValueNotifier(0);
   List<_GalleryItem> _shown = [];
-  bool _showQuickFilters = false;
-  bool _filtersOpen = false;
   String? _filterAnchor;
   bool _filterChanged = false;
   double _anchorFraction = 0;
@@ -89,19 +92,46 @@ class _WebCatalogState extends State<WebCatalog> {
 
   @override
   void dispose() {
+    widget.controller.state = null;
     _scroll.dispose();
-    _filterFocus.dispose();
     _controlRevision.dispose();
     super.dispose();
   }
 
-  void _checkControls() {
-    if (!mounted || !_scroll.hasClients) return;
-    final show = _scroll.offset >= (_grid?.start ?? double.infinity);
-    if (show != _showQuickFilters) {
-      setState(() => _showQuickFilters = show);
-    }
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.state = this;
+    _items.then((_) {
+      if (mounted) widget.controller.refresh();
+    });
   }
+
+  Widget filters(BuildContext panelContext, {bool closeButton = false}) =>
+      FutureBuilder<List<Object>>(
+        future: _items,
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) return const SizedBox.shrink();
+          return ListenableBuilder(
+            listenable: _controlRevision,
+            builder: (context, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _controls(
+                  snapshot.data!,
+                  _visible(snapshot.data!).length,
+                  panel: true,
+                ),
+                if (closeButton)
+                  FilledButton(
+                    onPressed: () => Navigator.pop(panelContext),
+                    child: Text(context.chinese ? '查看结果' : 'Show results'),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
 
   void _change(VoidCallback change) {
     _galleryPosition = null;
@@ -118,75 +148,7 @@ class _WebCatalogState extends State<WebCatalog> {
     }
     setState(change);
     _controlRevision.value++;
-  }
-
-  Future<void> _openFilters(List<Object> all) async {
-    if (_filtersOpen) return;
-    _filtersOpen = true;
-    final viewport = MediaQuery.sizeOf(context);
-    Widget panel(BuildContext dialogContext) => ListenableBuilder(
-      listenable: _controlRevision,
-      builder: (context, _) {
-        final count = _visible(all).length;
-        return SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _controls(all, count, panel: true),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-                child: FilledButton(
-                  autofocus: true,
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: Text(
-                    context.chinese ? '查看 $count 条结果' : 'Show $count results',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    if (viewport.width < 650) {
-      await showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        useSafeArea: true,
-        constraints: BoxConstraints(maxHeight: viewport.height * .8),
-        builder: (context) => SafeArea(top: false, child: panel(context)),
-      );
-    } else {
-      final anchor =
-          _filterButton.currentContext!.findRenderObject()! as RenderBox;
-      final origin = anchor.localToGlobal(Offset.zero);
-      await showDialog<void>(
-        context: context,
-        builder: (context) => Dialog(
-          alignment: Alignment.bottomRight,
-          insetPadding: EdgeInsets.only(
-            left: 16,
-            top: 24,
-            right: (viewport.width - origin.dx - anchor.size.width).clamp(
-              16,
-              viewport.width,
-            ),
-            bottom: (viewport.height - origin.dy + 8).clamp(
-              24,
-              viewport.height * .45,
-            ),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480, maxHeight: 540),
-            child: panel(context),
-          ),
-        ),
-      );
-    }
-    _filtersOpen = false;
-    if (mounted && _showQuickFilters) _filterFocus.requestFocus();
+    widget.controller.refresh();
   }
 
   void _toggle<T>(Set<T> selected, T value) {
@@ -283,47 +245,59 @@ class _WebCatalogState extends State<WebCatalog> {
       final all = snapshot.data ?? [];
       final visible = _visible(all);
       _shown = visible;
-      return Stack(
-        children: [
-          Scrollbar(
-            controller: _scroll,
-            child: CustomScrollView(
-              controller: _scroll,
-              slivers: [
-                SliverToBoxAdapter(child: _controls(all, visible.length)),
-                if (visible.isEmpty)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: WebLabel('No entries match these filters.'),
+      return Scrollbar(
+        controller: _scroll,
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        context.tr(_generals ? 'Generals' : 'Library'),
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
                     ),
-                  )
-                else
-                  SliverLayoutBuilder(
-                    builder: (context, constraints) =>
-                        _gallery(constraints, visible),
-                  ),
-              ],
-            ),
-          ),
-          if (_showQuickFilters)
-            Positioned(
-              right: 18,
-              bottom: 14,
-              child: FilledButton.icon(
-                key: _filterButton,
-                focusNode: _filterFocus,
-                onPressed: () => _openFilters(all),
-                icon: const Icon(Icons.tune, size: 18),
-                label: Text(
-                  [
-                    context.tr('Filters & sort'),
-                    if (_filterCount > 0) '$_filterCount',
-                  ].join(' · '),
+                    if (MediaQuery.sizeOf(context).width < 650)
+                      IconButton(
+                        tooltip: context.tr('Filters & sort'),
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          showDragHandle: true,
+                          builder: (sheetContext) => SafeArea(
+                            child: SingleChildScrollView(
+                              child: filters(sheetContext, closeButton: true),
+                            ),
+                          ),
+                        ),
+                        icon: Badge(
+                          isLabelVisible: _filterCount > 0,
+                          label: Text('$_filterCount'),
+                          child: const Icon(Icons.tune),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-        ],
+            if (visible.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: WebLabel('No entries match these filters.'),
+                ),
+              )
+            else
+              SliverLayoutBuilder(
+                builder: (context, constraints) =>
+                    _gallery(constraints, visible),
+              ),
+          ],
+        ),
       );
     },
   );

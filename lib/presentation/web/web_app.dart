@@ -138,6 +138,8 @@ class _Workspace extends StatefulWidget {
 class _WorkspaceState extends State<_Workspace> {
   final _search = WebSearchController();
   final _visited = <WebSection>{};
+  final _generalsFilter = WebCatalogController();
+  final _libraryFilter = WebCatalogController();
   final _codexJump = ValueNotifier<WebCodexJump?>(null);
 
   WebLocation get _location => widget.location;
@@ -190,6 +192,8 @@ class _WorkspaceState extends State<_Workspace> {
     HardwareKeyboard.instance.removeHandler(_handleSearchShortcut);
     _search.dispose();
     _codexJump.dispose();
+    _generalsFilter.dispose();
+    _libraryFilter.dispose();
     super.dispose();
   }
 
@@ -266,6 +270,11 @@ class _WorkspaceState extends State<_Workspace> {
                 onLanguage: widget.onLanguage,
                 roomActive: controller?.room != null,
                 searchAction: _focusSearch,
+                filters: switch (_baseLocation.section) {
+                  WebSection.generals => _generalsFilter,
+                  WebSection.library => _libraryFilter,
+                  _ => null,
+                },
                 child: _content(),
               ),
             ),
@@ -415,12 +424,14 @@ class _WorkspaceState extends State<_Workspace> {
         onInPlay: (id) => _entry(WebSection.room, SearchCategory.generals, id),
       ),
       WebSection.generals => WebCatalog(
+        controller: _generalsFilter,
         category: SearchCategory.generals,
         compact: compact,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.generals, id),
       ),
       WebSection.library => WebCatalog(
+        controller: _libraryFilter,
         category: SearchCategory.cards,
         compact: compact,
         selectedId: selected,

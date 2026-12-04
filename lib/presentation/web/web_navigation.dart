@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'web_language.dart';
+import 'web_catalog.dart';
 
 import '../../features/search/domain/reference_search_index.dart';
 
@@ -156,6 +157,7 @@ class WebFrame extends StatelessWidget {
     required this.onLanguage,
     this.searchAction,
     this.roomActive = false,
+    this.filters,
   });
 
   final WebSection section;
@@ -166,6 +168,7 @@ class WebFrame extends StatelessWidget {
   final VoidCallback onLanguage;
   final VoidCallback? searchAction;
   final bool roomActive;
+  final WebCatalogController? filters;
 
   static const primarySections = [
     WebSection.home,
@@ -248,6 +251,7 @@ class WebFrame extends StatelessWidget {
                       expanded: expanded,
                       roomActive: roomActive,
                       onNavigate: onNavigate,
+                      filters: filters,
                     ),
             ),
             Expanded(
@@ -449,12 +453,14 @@ class _Navigation extends StatelessWidget {
     required this.expanded,
     required this.onNavigate,
     required this.roomActive,
+    this.filters,
   });
 
   final WebSection section;
   final bool expanded;
   final ValueChanged<WebSection> onNavigate;
   final bool roomActive;
+  final WebCatalogController? filters;
 
   @override
   Widget build(BuildContext context) {
@@ -531,6 +537,41 @@ class _Navigation extends StatelessWidget {
                           onPressed: () => onNavigate(item),
                           icon: Icon(item.icon),
                         ),
+                ),
+              if (filters != null)
+                ListenableBuilder(
+                  listenable: filters!,
+                  builder: (context, _) {
+                    final state = filters!.state;
+                    if (state == null || !state.mounted)
+                      return const SizedBox.shrink();
+                    if (expanded) return state.filters(context);
+                    return IconButton(
+                      tooltip: context.tr('Filters & sort'),
+                      icon: const Icon(Icons.tune),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (dialogContext) => Dialog(
+                          alignment: Alignment.centerLeft,
+                          insetPadding: const EdgeInsets.only(
+                            left: 72,
+                            right: 16,
+                            top: 24,
+                            bottom: 24,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 420),
+                            child: SingleChildScrollView(
+                              child: state.filters(
+                                dialogContext,
+                                closeButton: true,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               if (revision.isNotEmpty && channel != 'production')
                 IconButton(
