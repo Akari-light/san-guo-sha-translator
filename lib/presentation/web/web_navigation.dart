@@ -17,12 +17,19 @@ enum WebSection {
 }
 
 class WebLocation {
-  const WebLocation(this.section, {this.category, this.id, this.skillIndex});
+  const WebLocation(
+    this.section, {
+    this.category,
+    this.id,
+    this.skillIndex,
+    this.from,
+  });
 
   final WebSection section;
   final SearchCategory? category;
   final String? id;
   final int? skillIndex;
+  final Uri? from;
 
   Uri get uri => Uri(
     pathSegments: [
@@ -31,7 +38,12 @@ class WebLocation {
       if (category != null) category!.name,
       ?id,
     ],
-    queryParameters: skillIndex == null ? null : {'skill': '$skillIndex'},
+    queryParameters: skillIndex == null && from == null
+        ? null
+        : {
+            if (skillIndex != null) 'skill': '$skillIndex',
+            if (from != null) 'from': from.toString(),
+          },
   );
 
   static WebLocation parse(Uri uri) {
@@ -41,8 +53,18 @@ class WebLocation {
     final category = segments.length >= 3
         ? SearchCategory.values.asNameMap()[segments[1]]
         : null;
+    final source = Uri.tryParse(uri.queryParameters['from'] ?? '');
     return WebLocation(
       section,
+      from:
+          section == WebSection.search &&
+              source != null &&
+              !source.hasScheme &&
+              !source.hasAuthority &&
+              source.path.startsWith('/') &&
+              source.pathSegments.firstOrNull != 'search'
+          ? source
+          : null,
       category: category,
       id: category == null ? null : segments[2],
       skillIndex: int.tryParse(uri.queryParameters['skill'] ?? ''),
@@ -127,7 +149,6 @@ class WebFrame extends StatelessWidget {
     required this.onTheme,
     required this.child,
     required this.onLanguage,
-    this.searchField,
     this.searchAction,
     this.roomActive = false,
   });
@@ -138,7 +159,6 @@ class WebFrame extends StatelessWidget {
   final ValueChanged<ThemeMode> onTheme;
   final Widget child;
   final VoidCallback onLanguage;
-  final Widget? searchField;
   final VoidCallback? searchAction;
   final bool roomActive;
 
@@ -241,7 +261,7 @@ class WebFrame extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              if (narrow && searchField == null) ...[
+                              if (narrow) ...[
                                 const _BrandMark(),
                                 const SizedBox(width: 10),
                               ],
@@ -252,15 +272,12 @@ class WebFrame extends StatelessWidget {
                                     constraints: const BoxConstraints(
                                       maxWidth: 720,
                                     ),
-                                    child:
-                                        searchField ??
-                                        _SearchButton(
-                                          narrow: narrow,
-                                          onPressed:
-                                              searchAction ??
-                                              () =>
-                                                  onNavigate(WebSection.search),
-                                        ),
+                                    child: _SearchButton(
+                                      narrow: narrow,
+                                      onPressed:
+                                          searchAction ??
+                                          () => onNavigate(WebSection.search),
+                                    ),
                                   ),
                                 ),
                               ),

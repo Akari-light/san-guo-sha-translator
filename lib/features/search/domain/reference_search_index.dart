@@ -19,6 +19,11 @@ class SearchEntry {
     required this.english,
     required this.chinese,
     this.detail = '',
+    this.detailChinese = '',
+    this.ownerEnglish = '',
+    this.ownerChinese = '',
+    this.editionEnglish = '',
+    this.editionChinese = '',
     this.definition = '',
     this.original = '',
     this.image,
@@ -43,6 +48,11 @@ class SearchEntry {
   final String english;
   final String chinese;
   final String detail;
+  final String detailChinese;
+  final String ownerEnglish;
+  final String ownerChinese;
+  final String editionEnglish;
+  final String editionChinese;
   final String definition;
   final String original;
   final String? image;
@@ -60,7 +70,11 @@ class ReferenceSearchIndex {
 
   final List<SearchEntry> entries;
 
-  List<SearchEntry> search(String input, Set<SearchCategory> scope) {
+  List<SearchEntry> search(
+    String input,
+    Set<SearchCategory> scope, {
+    Set<String> inPlay = const {},
+  }) {
     final query = _normalize(input);
     if (query.isEmpty) return const [];
     final hits = <({SearchEntry entry, int score})>[];
@@ -93,9 +107,13 @@ class ReferenceSearchIndex {
     }
     hits.sort((a, b) {
       final byScore = b.score.compareTo(a.score);
-      return byScore != 0
-          ? byScore
-          : a.entry.english.compareTo(b.entry.english);
+      if (byScore != 0) return byScore;
+      final byTable = (inPlay.contains(b.entry.id) ? 1 : 0).compareTo(
+        inPlay.contains(a.entry.id) ? 1 : 0,
+      );
+      if (byTable != 0) return byTable;
+      final byName = a.entry.english.compareTo(b.entry.english);
+      return byName != 0 ? byName : a.entry.id.compareTo(b.entry.id);
     });
     return hits.map((hit) => hit.entry).toList(growable: false);
   }
