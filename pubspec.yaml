@@ -33,6 +33,8 @@ flutter:
   uses-material-design: true
 
   assets:
+    - path: lib/presentation/web/artwork/web_general_banner.webp
+      platforms: [web]
     - assets/data/characters_index.json
     - assets/data/skills.json
     - assets/data/generals/

@@ -136,14 +136,17 @@ class _WebHomeState extends State<WebHome> {
       title: 'Browse generals',
       icon: Icons.person_outline,
       tint: WebTint.lavender,
-      artwork: 'assets/images/generals/LE007.webp',
+      artwork: 'lib/presentation/web/artwork/web_general_banner.webp',
+      artworkAlignment: const Alignment(.45, -.15),
       onTap: widget.onGenerals,
     );
     final library = _BrowseLink(
       title: 'Browse cards',
       icon: Icons.style_outlined,
       tint: WebTint.peach,
-      artwork: 'assets/images/library/weapon_twin_swords.webp',
+      artwork: 'assets/images/library/tool_acedia.webp',
+      artworkQuarterTurns: 1,
+      artworkAlignment: Alignment.topCenter,
       onTap: widget.onLibrary,
     );
     final codex = _BrowseLink(
@@ -604,6 +607,8 @@ class _BrowseLink extends StatelessWidget {
     required this.tint,
     required this.onTap,
     this.artwork,
+    this.artworkAlignment = Alignment.center,
+    this.artworkQuarterTurns = 0,
     this.compact = false,
   });
 
@@ -612,6 +617,8 @@ class _BrowseLink extends StatelessWidget {
   final WebTint tint;
   final VoidCallback onTap;
   final String? artwork;
+  final Alignment artworkAlignment;
+  final int artworkQuarterTurns;
   final bool compact;
 
   @override
@@ -648,10 +655,13 @@ class _BrowseLink extends StatelessWidget {
                         ],
                         stops: [0, .38, .78],
                       ).createShader(rect),
-                      child: WebArtwork(
-                        image,
-                        fit: BoxFit.cover,
-                        alignment: const Alignment(0, -.42),
+                      child: RotatedBox(
+                        quarterTurns: artworkQuarterTurns,
+                        child: WebArtwork(
+                          image,
+                          fit: BoxFit.cover,
+                          alignment: artworkAlignment,
+                        ),
                       ),
                     ),
                   )
