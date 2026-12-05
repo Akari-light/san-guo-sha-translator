@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'web_language.dart';
 import 'web_catalog.dart';
+import 'web_style.dart';
 
 import '../../features/search/domain/reference_search_index.dart';
 
@@ -167,7 +168,7 @@ class WebFrame extends StatelessWidget {
     required this.onTheme,
     required this.child,
     required this.onLanguage,
-    required this.search,
+    this.search,
     this.roomActive = false,
     this.filters,
   });
@@ -178,7 +179,7 @@ class WebFrame extends StatelessWidget {
   final ValueChanged<ThemeMode> onTheme;
   final Widget child;
   final VoidCallback onLanguage;
-  final Widget search;
+  final Widget? search;
   final bool roomActive;
   final WebCatalogController? filters;
 
@@ -187,8 +188,9 @@ class WebFrame extends StatelessWidget {
     WebSection.generals,
     WebSection.library,
     WebSection.codex,
+    WebSection.room,
   ];
-  static const sidebarWidth = 230.0;
+  static const sidebarWidth = 208.0;
   static const railWidth = 72.0;
 
   @override
@@ -228,7 +230,12 @@ class WebFrame extends StatelessWidget {
                                           horizontal: 15,
                                           vertical: 4,
                                         ),
-                                        child: Icon(item.icon, size: 21),
+                                        child: Badge(
+                                          isLabelVisible:
+                                              item == WebSection.room &&
+                                              roomActive,
+                                          child: Icon(item.icon, size: 21),
+                                        ),
                                       ),
                                     ),
                                     Text(
@@ -275,7 +282,7 @@ class WebFrame extends StatelessWidget {
                     child: SafeArea(
                       bottom: false,
                       child: SizedBox(
-                        height: narrow ? 62 : 72,
+                        height: narrow ? 56 : 67,
                         child: Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: narrow ? 10 : 24,
@@ -293,24 +300,30 @@ class WebFrame extends StatelessWidget {
                                     constraints: const BoxConstraints(
                                       maxWidth: 720,
                                     ),
-                                    child: search,
+                                    child:
+                                        search ??
+                                        Text(
+                                          context.tr(section.label),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleSmall
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                        ),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              if (narrow)
-                                IconButton(
-                                  tooltip: roomActive
-                                      ? context.tr('Room (active)')
-                                      : context.tr('Room'),
-                                  isSelected: section == WebSection.room,
-                                  onPressed: () => onNavigate(WebSection.room),
-                                  icon: Badge(
-                                    isLabelVisible: roomActive,
-                                    child: const Icon(Icons.groups_outlined),
+                              WebLanguageToggle(onPressed: onLanguage),
+                              ExcludeSemantics(
+                                child: Text(
+                                  '|',
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
                                   ),
                                 ),
-                              WebLanguageToggle(onPressed: onLanguage),
+                              ),
                               WebAppearance(mode: mode, onTheme: onTheme),
                             ],
                           ),
@@ -319,7 +332,26 @@ class WebFrame extends StatelessWidget {
                     ),
                   ),
                   const Divider(height: 1),
-                  Expanded(child: child),
+                  Expanded(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(.2, -1),
+                          radius: .82,
+                          colors: [
+                            Color.alphaBlend(
+                              WebTint.lavender
+                                  .surface(context)
+                                  .withValues(alpha: .26),
+                              Theme.of(context).scaffoldBackgroundColor,
+                            ),
+                            Theme.of(context).scaffoldBackgroundColor,
+                          ],
+                        ),
+                      ),
+                      child: child,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -353,7 +385,7 @@ class WebLanguageToggle extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6),
     ),
     child: Text(
-      context.chinese ? '中文' : 'EN',
+      context.chinese ? 'EN' : '中文',
       semanticsLabel: context.chinese ? '切换到英文' : 'Switch to Chinese',
     ),
   );
@@ -368,7 +400,9 @@ class WebAppearance extends StatelessWidget {
   Widget build(BuildContext context) => PopupMenuButton<ThemeMode>(
     tooltip: context.tr('Appearance'),
     icon: Icon(
-      mode == ThemeMode.dark ? Icons.dark_mode_outlined : Icons.contrast,
+      Theme.of(context).brightness == Brightness.dark
+          ? Icons.light_mode_outlined
+          : Icons.dark_mode_outlined,
     ),
     onSelected: onTheme,
     itemBuilder: (context) => [
@@ -433,14 +467,21 @@ class _Navigation extends StatelessWidget {
                       const _BrandMark(),
                       if (expanded) ...[
                         const SizedBox(width: 12),
-                        Text('SHA', style: theme.textTheme.titleLarge),
+                        Flexible(
+                          child: Text(
+                            'SHA Companion',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                       ],
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 24),
-              for (final item in [...WebFrame.primarySections, WebSection.room])
+              for (final item in WebFrame.primarySections)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 5),
                   child: expanded
@@ -448,7 +489,9 @@ class _Navigation extends StatelessWidget {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          leading: Icon(item.icon, size: 21),
+                          dense: true,
+                          minTileHeight: 45,
+                          leading: Icon(item.icon, size: 20),
                           title: Text(context.tr(item.label)),
                           trailing: item == WebSection.room && roomActive
                               ? Icon(

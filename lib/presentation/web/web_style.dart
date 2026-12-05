@@ -4,59 +4,148 @@ import 'web_language.dart';
 
 import '../../core/theme/app_theme.dart';
 
+/// Tinted surfaces used for browse, room, and card metadata.
+enum WebTint {
+  lavender(
+    Color(0xffe2e7fb),
+    Color(0xff332d4b),
+    Color(0xff32336d),
+    Color(0xffddd6ff),
+  ),
+  peach(
+    Color(0xfff9e3da),
+    Color(0xff3b2c29),
+    Color(0xff763c2b),
+    Color(0xffffd5c4),
+  ),
+  mint(
+    Color(0xffdcefe8),
+    Color(0xff253d36),
+    Color(0xff215e4f),
+    Color(0xffb4ebd6),
+  ),
+  amber(
+    Color(0xfff7ecd4),
+    Color(0xff403729),
+    Color(0xff785113),
+    Color(0xffffe1a1),
+  );
+
+  const WebTint(this.light, this.dark, this.lightInk, this.darkInk);
+  final Color light;
+  final Color dark;
+  final Color lightInk;
+  final Color darkInk;
+
+  Color surface(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? dark : light;
+  Color ink(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkInk : lightInk;
+}
+
 ThemeData webTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final mobile = dark ? AppTheme.darkTheme : AppTheme.lightTheme;
-  final base = mobile.colorScheme;
-  final colors = base.copyWith(
-    primary: dark ? const Color(0xff8bc7f4) : base.primary,
-    onPrimary: dark ? const Color(0xff07324c) : base.onPrimary,
-    surfaceContainerLow: base.surface,
-    surfaceContainerHighest: Color.alphaBlend(
-      base.primary.withValues(alpha: dark ? .20 : .10),
-      base.surface,
-    ),
-    outlineVariant: dark ? const Color(0xff454545) : base.outlineVariant,
-    primaryContainer: Color.alphaBlend(
-      base.primary.withValues(alpha: dark ? .27 : .11),
-      base.surface,
-    ),
-    onPrimaryContainer: base.onSurface,
-    secondaryContainer: Color.alphaBlend(
-      base.primary.withValues(alpha: dark ? .23 : .10),
-      base.surface,
-    ),
-    onSecondaryContainer: base.onSurface,
+  final background = dark ? const Color(0xff1e1e1e) : const Color(0xfff7f7f8);
+  final surface = dark ? const Color(0xff252526) : Colors.white;
+  final edge = dark ? const Color(0xff414652) : const Color(0xffd6dbe1);
+  final textColor = dark ? const Color(0xfff5f6fa) : const Color(0xff15181e);
+  final muted = dark ? const Color(0xffc1c9d6) : const Color(0xff535d69);
+  final action = dark ? const Color(0xff8bc7f4) : const Color(0xff005b9c);
+  final selection = dark ? const Color(0xff21394c) : const Color(0xffe9f4fd);
+  final colors = mobile.colorScheme.copyWith(
+    primary: action,
+    onPrimary: dark ? const Color(0xff07324c) : Colors.white,
+    surface: surface,
+    onSurface: textColor,
+    onSurfaceVariant: muted,
+    surfaceContainerLowest: background,
+    surfaceContainerLow: surface,
+    surfaceContainer: dark ? const Color(0xff2a2a2b) : const Color(0xfff0f2f7),
+    surfaceContainerHigh: dark
+        ? const Color(0xff34363c)
+        : const Color(0xffebedf2),
+    surfaceContainerHighest: dark
+        ? const Color(0xff3e424c)
+        : const Color(0xffe3e7ee),
+    outline: muted,
+    outlineVariant: edge,
+    primaryContainer: selection,
+    onPrimaryContainer: action,
+    secondaryContainer: selection,
+    onSecondaryContainer: textColor,
   );
-  final text = mobile.textTheme;
-  final focusColor = dark ? const Color(0xff79baff) : colors.primary;
+  final text = mobile.textTheme.apply(
+    bodyColor: textColor,
+    displayColor: textColor,
+  );
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(11));
+  final focus = dark ? const Color(0xff8bc7f4) : const Color(0xff007acc);
+  final inputBorder = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(13),
+    borderSide: BorderSide(color: edge),
+  );
   return mobile.copyWith(
+    scaffoldBackgroundColor: background,
+    canvasColor: background,
     colorScheme: colors,
-    dividerColor: colors.outlineVariant,
-    focusColor: focusColor.withValues(alpha: .30),
+    dividerColor: edge,
+    focusColor: focus.withValues(alpha: .25),
     textTheme: text.copyWith(
       displaySmall: text.displaySmall?.copyWith(
         fontWeight: FontWeight.w800,
-        letterSpacing: -1.7,
-        height: 1.06,
+        letterSpacing: -1.8,
+        height: 1.05,
+      ),
+      headlineMedium: text.headlineMedium?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -1.2,
       ),
       headlineSmall: text.headlineSmall?.copyWith(
         fontWeight: FontWeight.w700,
+        letterSpacing: -.55,
+      ),
+      titleLarge: text.titleLarge?.copyWith(
+        fontWeight: FontWeight.w700,
         letterSpacing: -.5,
       ),
-      titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
       bodyLarge: text.bodyLarge?.copyWith(height: 1.55),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(shape: shape),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: shape,
+        side: BorderSide(color: edge),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(13),
+        side: BorderSide(color: edge),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: colors.surfaceContainerLow,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colors.outlineVariant),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: focusColor, width: 2),
+      fillColor: surface,
+      hintStyle: TextStyle(color: muted),
+      enabledBorder: inputBorder,
+      border: inputBorder,
+      focusedBorder: inputBorder.copyWith(
+        borderSide: BorderSide(color: focus, width: 2),
       ),
     ),
   );

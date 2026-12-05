@@ -255,10 +255,7 @@ class WebCatalogState extends State<WebCatalog> {
                           Text(
                             context.tr(_generals ? 'Generals' : 'Library'),
                             style: Theme.of(context).textTheme.displaySmall
-                                ?.copyWith(
-                                  fontFamily: 'Instrument Serif',
-                                  fontWeight: FontWeight.w400,
-                                ),
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           Text(
                             context.chinese
@@ -666,13 +663,15 @@ class _GalleryTile extends StatelessWidget {
       child: Material(
         color: selected
             ? colors.primaryContainer
-            : Color.alphaBlend(accent.withValues(alpha: .12), colors.surface),
+            : Color.alphaBlend(accent.withValues(alpha: .055), colors.surface),
         shape: RoundedRectangleBorder(
           side: BorderSide(
             color: selected ? colors.primary : accent.withValues(alpha: .45),
           ),
           borderRadius: BorderRadius.circular(14),
         ),
+        elevation: 1,
+        shadowColor: colors.shadow.withValues(alpha: .15),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -704,7 +703,9 @@ class _GalleryTile extends StatelessWidget {
               Expanded(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: accent, width: 3)),
+                    border: Border(
+                      bottom: BorderSide(color: accent, width: 2.5),
+                    ),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
@@ -726,8 +727,7 @@ class _GalleryTile extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontFamily: 'Instrument Serif',
-                              fontWeight: FontWeight.w400,
+                              fontWeight: FontWeight.w700,
                               height: 1.13,
                             ),
                           ),
