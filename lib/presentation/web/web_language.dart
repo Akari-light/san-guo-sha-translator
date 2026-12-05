@@ -93,6 +93,7 @@ const _chinese = {
   'Filters & sort': '筛选与排序',
   'Clear filters': '清除筛选',
   'Show results': '查看结果',
+  'Back to top': '返回顶部',
   'All factions': '所有势力',
   'All categories': '所有类别',
   'All expansions': '所有扩展包',

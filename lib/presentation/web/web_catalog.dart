@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SliverConstraints;
 
 import '../../core/models/expansion.dart';
+import '../../core/services/pin_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
@@ -11,6 +12,7 @@ import '../../features/library/data/repository/library_loader.dart';
 import '../../features/library/domain/library_filter.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import 'web_language.dart';
+import 'web_pin_button.dart';
 import 'web_style.dart';
 
 typedef _GalleryItem = ({
@@ -53,6 +55,7 @@ class _WebCatalogState extends State<WebCatalog> {
 
   late Future<List<Object>> _items = _load();
   final _scroll = ScrollController();
+  final _showBackToTop = ValueNotifier(false);
   final _controlRevision = ValueNotifier(0);
   List<_GalleryItem> _shown = [];
   String? _filterAnchor;
@@ -77,6 +80,50 @@ class _WebCatalogState extends State<WebCatalog> {
       _generals ? GeneralLoader().getGenerals() : LibraryLoader().getCards();
 
   @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_updateBackToTop);
+  }
+
+  void _updateBackToTop() {
+    _showBackToTop.value = _scroll.hasClients && _scroll.offset > 240;
+  }
+
+  void _backToTop() {
+    if (!_scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Widget _backToTopControl({required bool compact}) => ValueListenableBuilder(
+    valueListenable: _showBackToTop,
+    builder: (context, show, _) {
+      if (!show) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: compact
+            ? IconButton.outlined(
+                onPressed: _backToTop,
+                tooltip: context.tr('Back to top'),
+                icon: const Icon(Icons.vertical_align_top, size: 19),
+              )
+            : OutlinedButton.icon(
+                onPressed: _backToTop,
+                icon: const Icon(Icons.vertical_align_top, size: 19),
+                label: const WebLabel('Back to top'),
+              ),
+      );
+    },
+  );
+
+  @override
   void didUpdateWidget(WebCatalog oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.selectedId == null && oldWidget.selectedId != null) {
@@ -88,6 +135,7 @@ class _WebCatalogState extends State<WebCatalog> {
   @override
   void dispose() {
     _scroll.dispose();
+    _showBackToTop.dispose();
     _controlRevision.dispose();
     super.dispose();
   }
@@ -390,6 +438,8 @@ class _WebCatalogState extends State<WebCatalog> {
                                 (_filterCount > 0 ? ' · $_filterCount' : ''),
                           ),
                         ),
+                      if (visible.isNotEmpty)
+                        _backToTopControl(compact: size.maxWidth < 650),
                     ],
                   ),
                 ),
@@ -594,6 +644,7 @@ class _WebCatalogState extends State<WebCatalog> {
                   context.name(expansion.labelEn, expansion.labelCn),
                   _expansions.contains(expansion),
                   () => _change(() => _toggle(_expansions, expansion)),
+                  expansion: expansion,
                 ),
             ],
           ),
@@ -628,6 +679,7 @@ class _WebCatalogState extends State<WebCatalog> {
     VoidCallback onTap, {
     Color? accent,
     String? semantics,
+    Expansion? expansion,
   }) {
     return _filterOption(
       label: label,
@@ -636,6 +688,7 @@ class _WebCatalogState extends State<WebCatalog> {
       onTap: onTap,
       indicator: selected ? Icons.check : null,
       accent: accent,
+      expansion: expansion,
     );
   }
 
@@ -668,6 +721,7 @@ class _WebCatalogState extends State<WebCatalog> {
     String? semantics,
     IconData? indicator,
     Color? accent,
+    Expansion? expansion,
   }) {
     final colors = Theme.of(context).colorScheme;
     return Semantics(
@@ -687,7 +741,10 @@ class _WebCatalogState extends State<WebCatalog> {
         ),
         child: Row(
           children: [
-            if (accent != null) ...[
+            if (expansion != null) ...[
+              _ExpansionFilterToken(expansion: expansion),
+              const SizedBox(width: 8),
+            ] else if (accent != null) ...[
               Icon(Icons.circle, size: 7, color: accent),
               const SizedBox(width: 5),
             ],
@@ -724,7 +781,7 @@ class _WebCatalogState extends State<WebCatalog> {
     final inset = (width - cell * columns - gap * (columns - 1)) / 2;
     final artworkHeight = cell * 880 / 630;
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final extent = artworkHeight + (_generals ? 70 : 87) * scale.clamp(1, 3);
+    final extent = artworkHeight + (_generals ? 70 : 79) * scale.clamp(1, 3);
     _adjustScroll(
       columns: columns,
       stride: extent + gap,
@@ -862,6 +919,37 @@ class _FilterRow extends StatelessWidget {
   );
 }
 
+class _ExpansionFilterToken extends StatelessWidget {
+  const _ExpansionFilterToken({required this.expansion});
+
+  final Expansion expansion;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = AppTheme.expansionColor(expansion);
+    return ExcludeSemantics(
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 27, minHeight: 25),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0xff191919),
+          border: Border.all(color: color.withValues(alpha: .55)),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          expansion.badge,
+          style: TextStyle(
+            color: color,
+            fontSize: expansion.badge.length == 1 ? 13 : 10,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _GalleryTile extends StatelessWidget {
   const _GalleryTile({
     required this.item,
@@ -881,8 +969,8 @@ class _GalleryTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final name = context.name(item.english, item.chinese);
-    final caption = general || !context.chinese;
     final expansion = item.expansion;
+    final pinType = general ? PinType.general : PinType.library;
     final expansionName = expansion == null
         ? null
         : context.name(expansion.labelEn, expansion.labelCn);
@@ -890,151 +978,181 @@ class _GalleryTile extends StatelessWidget {
       fontWeight: FontWeight.w700,
       height: 1.13,
     );
-    return Semantics(
-      label: caption ? null : name,
-      selected: selected,
-      child: Material(
-        color: selected
-            ? colors.primaryContainer
-            : Color.alphaBlend(accent.withValues(alpha: .055), colors.surface),
-        shape: RoundedRectangleBorder(
-          side: BorderSide(
-            color: selected ? colors.primary : accent.withValues(alpha: .45),
-          ),
-          borderRadius: BorderRadius.circular(14),
+    return Material(
+      color: selected
+          ? colors.primaryContainer
+          : Color.alphaBlend(accent.withValues(alpha: .055), colors.surface),
+      shape: RoundedRectangleBorder(
+        side: BorderSide(
+          color: selected ? colors.primary : accent.withValues(alpha: .45),
         ),
-        elevation: 1,
-        shadowColor: colors.shadow.withValues(alpha: .15),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AspectRatio(
-                aspectRatio: 630 / 880,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    WebArtwork(
-                      item.image,
-                      fit: BoxFit.contain,
-                      fallbackLabel: caption ? null : name,
-                      alignment: Alignment.center,
-                    ),
-                    Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: onTap,
-                        excludeFromSemantics: true,
-                        canRequestFocus: false,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: accent, width: 2.5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      elevation: 1,
+      shadowColor: colors.shadow.withValues(alpha: .15),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Semantics(
+            button: true,
+            selected: selected,
+            child: InkWell(
+              onTap: onTap,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AspectRatio(
+                    aspectRatio: 630 / 880,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        WebArtwork(
+                          item.image,
+                          fit: BoxFit.contain,
+                          alignment: Alignment.center,
+                        ),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: onTap,
+                            excludeFromSemantics: true,
+                            canRequestFocus: false,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(10, 7, 10, general ? 6 : 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!general)
-                          Text(
-                            context.tr(item.group),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              letterSpacing: .5,
-                            ),
-                          ),
-                        if (expansion != null)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Flexible(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: Text(
-                                    name,
-                                    semanticsLabel: '$name, $expansionName',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: nameStyle,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Tooltip(
-                                message: expansionName!,
-                                excludeFromSemantics: true,
-                                child: ExcludeSemantics(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xff191919),
-                                      border: Border.all(
-                                        color: Colors.white54,
-                                        width: .5,
-                                      ),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
+                  Expanded(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: accent, width: 2.5),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(10, 7, 10, general ? 6 : 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (expansion != null)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Flexible(
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 9,
-                                        vertical: 5,
-                                      ),
+                                      padding: const EdgeInsets.only(top: 3),
                                       child: Text(
-                                        expansion.badge,
-                                        style: theme.textTheme.labelSmall?.copyWith(
-                                          color: accent,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          height: 1.1,
+                                        name,
+                                        semanticsLabel: '$name, $expansionName',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: nameStyle,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Tooltip(
+                                    message: expansionName!,
+                                    excludeFromSemantics: true,
+                                    child: ExcludeSemantics(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xff191919),
+                                          border: Border.all(
+                                            color: Colors.white54,
+                                            width: .5,
+                                          ),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 5,
+                                          ),
+                                          child: Text(
+                                            expansion.badge,
+                                            style: theme.textTheme.labelSmall?.copyWith(
+                                              color: accent,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              height: 1.1,
+                                            ),
+                                          ),
                                         ),
                                       ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else ...[
+                              Text(
+                                name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: nameStyle,
+                              ),
+                              const SizedBox(height: 6),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Color.alphaBlend(
+                                    accent.withValues(alpha: .15),
+                                    colors.surfaceContainer,
+                                  ),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    context.tr(item.group),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.1,
                                     ),
                                   ),
                                 ),
                               ),
                             ],
-                          )
-                        else if (caption) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: nameStyle,
-                          ),
-                        ],
-                        if (general) ...[
-                          const Spacer(),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Text(
-                              item.id,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                height: 1.1,
+                            if (general) ...[
+                              const Spacer(),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  item.id,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    height: 1.1,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        ],
-                      ],
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+          Positioned(
+            top: 7,
+            right: 7,
+            child: WebPinButton(
+              key: ValueKey((item.id, pinType)),
+              id: item.id,
+              type: pinType,
+              artworkLabel: name,
+            ),
+          ),
+        ],
       ),
     );
   }

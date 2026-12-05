@@ -15,6 +15,7 @@ import '../../features/reference/services/resolver_service.dart';
 import '../shared/reference_text.dart';
 import '../shared/codex_rule_block_widget.dart';
 import 'web_language.dart';
+import 'web_pin_button.dart';
 import 'web_game_terms.dart';
 import 'web_navigation.dart';
 import 'web_style.dart';
@@ -744,7 +745,11 @@ class _WebReaderState extends State<WebReader> {
               onSelected: (value) => setState(() => _bilingual = value),
               label: Text(_chinese ? '双语' : 'Bilingual'),
             ),
-            _PinButton(id: id, type: pinType),
+            WebPinButton(
+              key: ValueKey((id, pinType)),
+              id: id,
+              type: pinType,
+            ),
           ],
         ),
       );
@@ -1407,58 +1412,6 @@ class _WebReaderState extends State<WebReader> {
       if (role.hasTips) _body(_text(role.tipsEn, role.tipsCn)),
     ],
   ];
-}
-
-class _PinButton extends StatefulWidget {
-  const _PinButton({required this.id, required this.type});
-  final String id;
-  final PinType type;
-
-  @override
-  State<_PinButton> createState() => _PinButtonState();
-}
-
-class _PinButtonState extends State<_PinButton> {
-  bool? _pinned;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final pinned = await PinService.instance.isPinned(widget.id, widget.type);
-      if (mounted) setState(() => _pinned = pinned);
-    } catch (_) {
-      if (mounted) _showError();
-    }
-  }
-
-  void _showError() => ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: WebLabel('Could not update the pin.')),
-  );
-
-  Future<void> _toggle() async {
-    setState(() => _saving = true);
-    try {
-      final pinned = await PinService.instance.toggle(widget.id, widget.type);
-      if (mounted) setState(() => _pinned = pinned);
-    } catch (_) {
-      if (mounted) _showError();
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: context.tr(_pinned == true ? 'Unpin' : 'Pin to Home'),
-    onPressed: _saving || _pinned == null ? null : _toggle,
-    icon: Icon(_pinned == true ? Icons.push_pin : Icons.push_pin_outlined),
-  );
 }
 
 class _ArtworkViewer extends StatefulWidget {
