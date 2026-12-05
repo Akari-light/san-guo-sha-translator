@@ -352,12 +352,12 @@ class _WebCatalogState extends State<WebCatalog> {
           final theme = Theme.of(context);
           final tint = _generals ? WebTint.lavender : WebTint.peach;
           return Padding(
-            padding: EdgeInsets.symmetric(horizontal: gutter),
+            padding: EdgeInsets.only(left: gutter),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 18, bottom: 13),
+                  padding: EdgeInsets.fromLTRB(0, 18, gutter, 13),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -393,7 +393,7 @@ class _WebCatalogState extends State<WebCatalog> {
                     ],
                   ),
                 ),
-                const Divider(height: 1),
+                Divider(height: 1, endIndent: gutter),
                 const SizedBox(height: 11),
                 Expanded(
                   child: Row(
@@ -410,33 +410,44 @@ class _WebCatalogState extends State<WebCatalog> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (_filterCount > 0) _activeFilters(all, tint),
+                            if (_filterCount > 0)
+                              Padding(
+                                padding: EdgeInsets.only(right: gutter),
+                                child: _activeFilters(all, tint),
+                              ),
                             Expanded(
                               child: Scrollbar(
                                 controller: _scroll,
-                                child: CustomScrollView(
-                                  key: PageStorageKey(widget.category),
-                                  controller: _scroll,
-                                  slivers: [
-                                    if (visible.isEmpty)
-                                      const SliverFillRemaining(
-                                        hasScrollBody: false,
-                                        child: Center(
-                                          child: WebLabel(
-                                            'No entries match these filters.',
-                                          ),
-                                        ),
-                                      )
-                                    else
-                                      SliverLayoutBuilder(
-                                        builder: (context, constraints) =>
-                                            _gallery(
-                                              constraints,
-                                              visible,
-                                              desktopTiles: wide,
-                                            ),
+                                scrollbarOrientation: ScrollbarOrientation.right,
+                                child: ScrollConfiguration(
+                                  behavior: ScrollConfiguration.of(context)
+                                      .copyWith(scrollbars: false),
+                                  child: CustomScrollView(
+                                    key: PageStorageKey(widget.category),
+                                    controller: _scroll,
+                                    slivers: [
+                                      SliverPadding(
+                                        padding: EdgeInsets.only(right: gutter),
+                                        sliver: visible.isEmpty
+                                            ? const SliverFillRemaining(
+                                                hasScrollBody: false,
+                                                child: Center(
+                                                  child: WebLabel(
+                                                    'No entries match these filters.',
+                                                  ),
+                                                ),
+                                              )
+                                            : SliverLayoutBuilder(
+                                                builder: (context, constraints) =>
+                                                    _gallery(
+                                                      constraints,
+                                                      visible,
+                                                      desktopTiles: wide,
+                                                    ),
+                                              ),
                                       ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -947,6 +958,19 @@ class _GalleryTile extends StatelessWidget {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Text(
+                                    name,
+                                    semanticsLabel: '$name, $expansionName',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: nameStyle,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
                               Tooltip(
                                 message: expansionName!,
                                 excludeFromSemantics: true,
@@ -961,8 +985,8 @@ class _GalleryTile extends StatelessWidget {
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
+                                        horizontal: 9,
+                                        vertical: 5,
                                       ),
                                       child: Text(
                                         expansion.badge,
@@ -974,16 +998,6 @@ class _GalleryTile extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
-                              const SizedBox(width: 7),
-                              Expanded(
-                                child: Text(
-                                  name,
-                                  semanticsLabel: '$name, $expansionName',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: nameStyle,
                                 ),
                               ),
                             ],
