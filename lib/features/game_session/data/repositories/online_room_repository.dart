@@ -47,8 +47,13 @@ class OnlineRoomRepository implements GameSessionRepository {
 
   String? readInvite(String input) {
     final link = Uri.tryParse(input.trim());
-    if (link == null || !link.hasAuthority || link.scheme != origin.scheme ||
-        link.origin != origin.origin || link.path != '/') return null;
+    if (link == null ||
+        !link.hasAuthority ||
+        link.scheme != origin.scheme ||
+        link.origin != origin.origin ||
+        link.path != '/') {
+      return null;
+    }
     final id = link.queryParameters['room'];
     return id != null && _roomIdPattern.hasMatch(id) ? id : null;
   }
@@ -202,8 +207,12 @@ class OnlineRoomRepository implements GameSessionRepository {
       if (_seat == null) {
         final prefs = await SharedPreferences.getInstance();
         final stored = prefs.getString(_preferencesKey)?.split(':');
-        if (stored == null || stored.length != 2 ||
-            !_roomIdPattern.hasMatch(stored.first) || !_tokenPattern.hasMatch(stored.last)) return;
+        if (stored == null ||
+            stored.length != 2 ||
+            !_roomIdPattern.hasMatch(stored.first) ||
+            !_tokenPattern.hasMatch(stored.last)) {
+          return;
+        }
         _seat = _Seat(stored.first, stored.last, 'join');
       }
       final seat = _seat!;

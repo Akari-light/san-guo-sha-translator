@@ -256,9 +256,11 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
           skinId: selection.skinId,
         );
       } catch (error) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString())),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error.toString())),
+          );
+        }
         return;
       }
       if (!mounted) return;

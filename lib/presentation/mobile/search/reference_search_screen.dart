@@ -21,9 +21,7 @@ class ReferenceSearchScreen extends StatefulWidget {
 class _ReferenceSearchScreenState extends State<ReferenceSearchScreen> {
   final _query = TextEditingController();
   final _scroll = ScrollController();
-  late final Set<SearchCategory> _scope = {
-    if (widget.initialScope case final category?) category,
-  };
+  late final Set<SearchCategory> _scope = {?widget.initialScope};
   ReferenceSearchIndex? _index;
   SearchEntry? _selection;
   List<SearchEntry> _results = [];
