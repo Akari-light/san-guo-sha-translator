@@ -44,6 +44,13 @@ class WebCatalog extends StatefulWidget {
 }
 
 class _WebCatalogState extends State<WebCatalog> {
+  static const _filterWidth = 240.0;
+  static const _filterGap = 18.0;
+  static const _desktopTileWidth = 185.0;
+  static const _tileGap = 14.0;
+  static const _minInlineWidth =
+      _filterWidth + _filterGap + 3 * _desktopTileWidth + 2 * _tileGap;
+
   late Future<List<Object>> _items = _load();
   final _scroll = ScrollController();
   final _controlRevision = ValueNotifier(0);
@@ -85,30 +92,150 @@ class _WebCatalogState extends State<WebCatalog> {
     super.dispose();
   }
 
-  Widget _filterSheet(BuildContext sheetContext, List<Object> entries) =>
-      SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: .83,
-          child: Column(
-            children: [
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: _controlRevision,
-                  builder: (context, _) =>
-                      SingleChildScrollView(child: _controls(entries)),
+  void _openFilters(List<Object> entries) {
+    showGeneralDialog<void>(
+      context: context,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierDismissible: true,
+      pageBuilder: (dialogContext, _, _) => SafeArea(
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final sheet = bounds.maxWidth < 650;
+            return Align(
+              alignment: sheet ? Alignment.bottomCenter : Alignment.centerLeft,
+              child: SizedBox(
+                width: sheet ? bounds.maxWidth : 320,
+                height: sheet ? null : bounds.maxHeight,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: bounds.maxHeight * (sheet ? .86 : 1),
+                  ),
+                  child: ListenableBuilder(
+                    listenable: _controlRevision,
+                    builder: (context, _) => _filterPanel(
+                      entries,
+                      resultCount: _visible(entries).length,
+                      sheet: sheet,
+                      onClose: () => Navigator.of(dialogContext).pop(),
+                    ),
+                  ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: FilledButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(),
-                  child: const WebLabel('Show results'),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
-      );
+      ),
+      transitionBuilder: (context, animation, _, child) {
+        final sheet = MediaQuery.sizeOf(context).width < 650;
+        return SlideTransition(
+          position: Tween(
+            begin: sheet ? const Offset(0, 1) : const Offset(-1, 0),
+            end: Offset.zero,
+          ).animate(animation.drive(CurveTween(curve: Curves.easeOutCubic))),
+          child: child,
+        );
+      },
+    );
+  }
+
+  Widget _filterPanel(
+    List<Object> entries, {
+    required int resultCount,
+    bool sheet = false,
+    VoidCallback? onClose,
+  }) {
+    final theme = Theme.of(context);
+    final modal = onClose != null;
+    final corners = !modal
+        ? BorderRadius.circular(15)
+        : sheet
+        ? const BorderRadius.vertical(top: Radius.circular(19))
+        : const BorderRadius.horizontal(right: Radius.circular(19));
+
+    return Material(
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: theme.dividerColor),
+        borderRadius: corners,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        context.tr('Filters & sort'),
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    _resultCount(resultCount),
+                  ],
+                ),
+                if (_filterCount > 0)
+                  TextButton(
+                    onPressed: () => _change(() {
+                      _groups.clear();
+                      _expansions.clear();
+                      _subtypes.clear();
+                    }),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                    child: const WebLabel('Clear filters'),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Flexible(
+            fit: modal && !sheet ? FlexFit.tight : FlexFit.loose,
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: _controls(entries),
+            ),
+          ),
+          if (onClose != null) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: FilledButton(
+                onPressed: onClose,
+                child: const WebLabel('Show results'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _resultCount(int count) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        context.results(count),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
 
   void _change(VoidCallback change) {
     _galleryPosition = null;
@@ -220,10 +347,10 @@ class _WebCatalogState extends State<WebCatalog> {
       _shown = visible;
       return LayoutBuilder(
         builder: (context, size) {
-          final wide = size.maxWidth >= 895;
+          final gutter = size.maxWidth >= 900 ? 34.0 : 16.0;
+          final wide = size.maxWidth - 2 * gutter >= _minInlineWidth;
           final theme = Theme.of(context);
           final tint = _generals ? WebTint.lavender : WebTint.peach;
-          final gutter = size.maxWidth >= 900 ? 34.0 : 16.0;
           return Padding(
             padding: EdgeInsets.symmetric(horizontal: gutter),
             child: Column(
@@ -247,27 +374,16 @@ class _WebCatalogState extends State<WebCatalog> {
                                     : theme.textTheme.headlineMedium,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                context.results(visible.length),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
+                            if (!wide) ...[
+                              const SizedBox(height: 4),
+                              _resultCount(visible.length),
+                            ],
                           ],
                         ),
                       ),
                       if (!wide)
                         OutlinedButton.icon(
-                          onPressed: () => showModalBottomSheet<void>(
-                            context: context,
-                            isScrollControlled: true,
-                            showDragHandle: true,
-                            builder: (context) => _filterSheet(context, all),
-                          ),
+                          onPressed: () => _openFilters(all),
                           icon: const Icon(Icons.tune, size: 18),
                           label: Text(
                             context.tr('Filters & sort') +
@@ -285,21 +401,10 @@ class _WebCatalogState extends State<WebCatalog> {
                     children: [
                       if (wide) ...[
                         SizedBox(
-                          width: 178,
-                          child: Material(
-                            color: theme.colorScheme.surface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                              side: BorderSide(color: theme.dividerColor),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: SingleChildScrollView(
-                              primary: false,
-                              child: _controls(all),
-                            ),
-                          ),
+                          width: _filterWidth,
+                          child: _filterPanel(all, resultCount: visible.length),
                         ),
-                        const SizedBox(width: 18),
+                        const SizedBox(width: _filterGap),
                       ],
                       Expanded(
                         child: Column(
@@ -325,7 +430,11 @@ class _WebCatalogState extends State<WebCatalog> {
                                     else
                                       SliverLayoutBuilder(
                                         builder: (context, constraints) =>
-                                            _gallery(constraints, visible),
+                                            _gallery(
+                                              constraints,
+                                              visible,
+                                              desktopTiles: wide,
+                                            ),
                                       ),
                                   ],
                                 ),
@@ -415,115 +524,90 @@ class _WebCatalogState extends State<WebCatalog> {
     ];
     final expansionOptions = generals.map((card) => card.expansion).toSet();
     final subtypes = _subtypeOptions(cards).toList()..sort();
-    final filtered =
-        _groups.isNotEmpty || _expansions.isNotEmpty || _subtypes.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 13, 10, 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Text(
-                context.tr('Filters & sort'),
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              if (filtered || _sort != _Sort.defaultOrder)
-                TextButton(
-                  onPressed: () => _change(() {
-                    _groups.clear();
-                    _expansions.clear();
-                    _subtypes.clear();
-                    _sort = _Sort.defaultOrder;
-                    _reversed = false;
-                  }),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                  ),
-                  child: Text(context.chinese ? '重置' : 'Reset'),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FilterRow(
+          label: 'Sort by',
+          columns: 2,
+          children: [
+            _sortButton('Default', _Sort.defaultOrder),
+            _sortButton('Name', _Sort.name),
+            if (_generals) ...[
+              _sortButton('Card ID', _Sort.cardId),
+              _sortButton('Power', _Sort.power),
             ],
-          ),
-          const SizedBox(height: 10),
+          ],
+        ),
+        const Divider(height: 21),
+        _FilterRow(
+          label: _generals ? 'Faction' : 'Category',
+          columns: 2,
+          children: [
+            _chip(
+              'All',
+              _groups.isEmpty,
+              () => _change(() {
+                _groups.clear();
+                _subtypes.clear();
+              }),
+              semantics: _generals ? 'All factions' : 'All categories',
+            ),
+            for (final group in ordered)
+              _chip(
+                group,
+                _groups.contains(group),
+                () => _change(() {
+                  _toggle(_groups, group);
+                  _subtypes.retainAll(_subtypeOptions(cards));
+                }),
+                accent: _groupColor(group),
+              ),
+          ],
+        ),
+        if (_generals) ...[
+          const Divider(height: 21),
           _FilterRow(
-            label: _generals ? 'Faction' : 'Category',
+            label: 'Expansion',
             children: [
               _chip(
                 'All',
-                _groups.isEmpty,
-                () => _change(() {
-                  _groups.clear();
-                  _subtypes.clear();
-                }),
-                semantics: _generals ? 'All factions' : 'All categories',
+                _expansions.isEmpty,
+                () => _change(_expansions.clear),
+                semantics: 'All expansions',
               ),
-              for (final group in ordered)
+              for (final expansion in Expansion.values.where(
+                expansionOptions.contains,
+              ))
                 _chip(
-                  group,
-                  _groups.contains(group),
-                  () => _change(() {
-                    _toggle(_groups, group);
-                    _subtypes.retainAll(_subtypeOptions(cards));
-                  }),
-                  accent: _groupColor(group),
+                  context.name(expansion.labelEn, expansion.labelCn),
+                  _expansions.contains(expansion),
+                  () => _change(() => _toggle(_expansions, expansion)),
                 ),
-            ],
-          ),
-          if (_generals)
-            _FilterRow(
-              label: 'Expansion',
-              children: [
-                _chip(
-                  'All',
-                  _expansions.isEmpty,
-                  () => _change(_expansions.clear),
-                  semantics: 'All expansions',
-                ),
-                for (final expansion in Expansion.values.where(
-                  expansionOptions.contains,
-                ))
-                  _chip(
-                    context.name(expansion.labelEn, expansion.labelCn),
-                    _expansions.contains(expansion),
-                    () => _change(() => _toggle(_expansions, expansion)),
-                  ),
-              ],
-            ),
-          if (subtypes.isNotEmpty)
-            _FilterRow(
-              label: 'Subtype',
-              children: [
-                _chip(
-                  'All',
-                  _subtypes.isEmpty,
-                  () => _change(_subtypes.clear),
-                  semantics: 'All subtypes',
-                ),
-                for (final subtype in subtypes)
-                  _chip(
-                    subtype,
-                    _subtypes.contains(subtype),
-                    () => _change(() => _toggle(_subtypes, subtype)),
-                  ),
-              ],
-            ),
-          const Divider(height: 18),
-          _FilterRow(
-            label: 'Sort by',
-            children: [
-              _sortButton('Default', _Sort.defaultOrder),
-              _sortButton('Name', _Sort.name),
-              if (_generals) ...[
-                _sortButton('Card ID', _Sort.cardId),
-                _sortButton('Power', _Sort.power),
-              ],
             ],
           ),
         ],
-      ),
+        if (subtypes.isNotEmpty) ...[
+          const Divider(height: 21),
+          _FilterRow(
+            label: 'Subtype',
+            children: [
+              _chip(
+                'All',
+                _subtypes.isEmpty,
+                () => _change(_subtypes.clear),
+                semantics: 'All subtypes',
+              ),
+              for (final subtype in subtypes)
+                _chip(
+                  subtype,
+                  _subtypes.contains(subtype),
+                  () => _change(() => _toggle(_subtypes, subtype)),
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -534,26 +618,31 @@ class _WebCatalogState extends State<WebCatalog> {
     Color? accent,
     String? semantics,
   }) {
-    final colors = Theme.of(context).colorScheme;
     return _filterOption(
       label: label,
       semantics: semantics,
       selected: selected,
       onTap: onTap,
-      icon: selected ? Icons.check_box : Icons.check_box_outline_blank,
-      color: selected ? colors.primary : accent,
+      indicator: selected ? Icons.check : null,
+      accent: accent,
     );
   }
 
   Widget _sortButton(String label, _Sort sort) {
     final active = _sort == sort;
     final down = _reversed != (sort == _Sort.power);
+    final showDirection = active && sort != _Sort.defaultOrder;
     return _filterOption(
-      label: active && sort != _Sort.defaultOrder
-          ? '$label ${down ? '↓' : '↑'}'
-          : label,
+      label: label,
+      semantics: showDirection
+          ? "${context.tr(label)}, ${context.tr(down ? 'Descending' : 'Ascending')}"
+          : null,
       selected: active,
-      icon: active ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+      indicator: showDirection
+          ? (down ? Icons.arrow_downward : Icons.arrow_upward)
+          : active
+          ? Icons.check
+          : null,
       onTap: () => _change(() {
         _reversed = active && sort != _Sort.defaultOrder && !_reversed;
         _sort = sort;
@@ -563,37 +652,58 @@ class _WebCatalogState extends State<WebCatalog> {
 
   Widget _filterOption({
     required String label,
-    String? semantics,
     required bool selected,
-    required IconData icon,
     required VoidCallback onTap,
-    Color? color,
-  }) => Semantics(
-    selected: selected,
-    child: TextButton.icon(
-      onPressed: onTap,
-      style: TextButton.styleFrom(
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
-        backgroundColor: selected
-            ? Theme.of(context).colorScheme.primaryContainer
-            : null,
-        alignment: Alignment.centerLeft,
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    String? semantics,
+    IconData? indicator,
+    Color? accent,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: selected,
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          foregroundColor: selected ? colors.onPrimaryContainer : colors.onSurface,
+          backgroundColor: selected
+              ? colors.primaryContainer
+              : colors.surfaceContainer,
+          alignment: Alignment.centerLeft,
+          minimumSize: const Size(0, 44),
+          visualDensity: VisualDensity.standard,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Row(
+          children: [
+            if (accent != null) ...[
+              Icon(Icons.circle, size: 7, color: accent),
+              const SizedBox(width: 5),
+            ],
+            Expanded(
+              child: Text(
+                context.tr(label),
+                semanticsLabel: semantics == null ? null : context.tr(semantics),
+              ),
+            ),
+            if (indicator != null) ...[
+              const SizedBox(width: 3),
+              Icon(indicator, size: 15),
+            ],
+          ],
+        ),
       ),
-      icon: Icon(icon, size: 15, color: color),
-      label: Text(
-        context.tr(label),
-        semanticsLabel: semantics == null ? null : context.tr(semantics),
-      ),
-    ),
-  );
+    );
+  }
 
-  Widget _gallery(SliverConstraints constraints, List<_GalleryItem> items) {
-    const gap = 14.0;
+  Widget _gallery(
+    SliverConstraints constraints,
+    List<_GalleryItem> items, {
+    required bool desktopTiles,
+  }) {
+    const gap = _tileGap;
     final width = constraints.crossAxisExtent;
-    final minWidth = width < 650 ? 135 : 185;
+    final minWidth = desktopTiles || width >= 650 ? _desktopTileWidth : 135;
     final available = width;
     final columns = ((available + gap) / (minWidth + gap)).floor().clamp(1, 12);
     final cell = ((available - (columns - 1) * gap) / columns).clamp(
@@ -695,18 +805,48 @@ class _WebCatalogState extends State<WebCatalog> {
 }
 
 class _FilterRow extends StatelessWidget {
-  const _FilterRow({required this.label, required this.children});
+  const _FilterRow({
+    required this.label,
+    required this.children,
+    this.columns = 1,
+  });
+
   final String label;
   final List<Widget> children;
+  final int columns;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Divider(height: 17),
-      Text(context.tr(label), style: Theme.of(context).textTheme.labelMedium),
-      const SizedBox(height: 3),
-      Wrap(spacing: 8, children: children),
+      Semantics(
+        header: true,
+        child: Text(
+          context.tr(label),
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+      ),
+      const SizedBox(height: 7),
+      for (var index = 0; index < children.length; index += columns) ...[
+        if (index > 0) const SizedBox(height: 5),
+        if (columns == 1)
+          children[index]
+        else
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: children[index]),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: index + 1 < children.length
+                      ? children[index + 1]
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+      ],
     ],
   );
 }
