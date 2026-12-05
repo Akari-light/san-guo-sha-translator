@@ -136,7 +136,7 @@ class _WebHomeState extends State<WebHome> {
       title: 'Browse generals',
       icon: Icons.person_outline,
       tint: WebTint.lavender,
-      artwork: 'lib/presentation/web/artwork/web_general_banner.webp',
+      artwork: 'assets/images/web_general_banner.webp',
       artworkAlignment: const Alignment(.45, -.15),
       onTap: widget.onGenerals,
     );
