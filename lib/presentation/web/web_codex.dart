@@ -44,7 +44,7 @@ class _WebCodexState extends State<WebCodex> {
   late Future<List<CodexEntryDTO>> _rules = _load();
   final _search = WebSearchController()..scope.add(SearchCategory.rules);
   final _browseScroll = ScrollController();
-  String _chapter = 'setup';
+  String _chapter = 'flow';
   _Section? _section;
   double _chapterOffset = 0;
 
@@ -127,23 +127,13 @@ class _WebCodexState extends State<WebCodex> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(18, 19, 18, 13),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.tr('Codex'),
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 13),
-            WebSearchField(
-              search: _search,
-              hint: 'Find a rule',
-              autofocus: false,
-              onQueryChanged: _search.load,
-              onOpen: (entry) => widget.onOpen(entry.id),
-            ),
-          ],
+        padding: const EdgeInsets.fromLTRB(13, 13, 13, 8),
+        child: WebSearchField(
+          search: _search,
+          hint: 'Find a rule',
+          autofocus: false,
+          onQueryChanged: _search.load,
+          onOpen: (entry) => widget.onOpen(entry.id),
         ),
       ),
       Expanded(
@@ -173,10 +163,9 @@ class _WebCodexState extends State<WebCodex> {
       }
       final rules = snapshot.data ?? [];
       final byId = {for (final rule in rules) rule.id: rule};
-      final chapter = rules.where((rule) => rule.chapter == _chapter);
-      final sections = <_Section, int>{};
-      for (final rule in chapter) {
-        sections.update(_sectionOf(rule), (n) => n + 1, ifAbsent: () => 1);
+      final sections = <_Section, List<CodexEntryDTO>>{};
+      for (final rule in rules.where((rule) => rule.chapter == _chapter)) {
+        sections.putIfAbsent(_sectionOf(rule), () => []).add(rule);
       }
       final section = _section;
       final theme = Theme.of(context);
@@ -275,32 +264,26 @@ class _WebCodexState extends State<WebCodex> {
                         ),
                       ),
                     const SizedBox(height: 12),
-                    for (final entry in sections.entries) ...[
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 7,
+                    for (final entry in sections.entries)
+                      if (entry.value.length == 1)
+                        _ruleTile(entry.value.single)
+                      else
+                        ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                          ),
+                          minLeadingWidth: 44,
+                          leading: _number(entry.key.number),
+                          title: Text(
+                            context.name(entry.key.english, entry.key.chinese),
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          trailing: const Icon(Icons.chevron_right, size: 17),
+                          onTap: () => _browse(_chapter, entry.key),
                         ),
-                        minLeadingWidth: 44,
-                        leading: _number(entry.key.number),
-                        title: Text(
-                          context.name(entry.key.english, entry.key.chinese),
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '${entry.value}',
-                              style: theme.textTheme.labelSmall,
-                            ),
-                            const SizedBox(width: 5),
-                            const Icon(Icons.chevron_right, size: 17),
-                          ],
-                        ),
-                        onTap: () => _browse(_chapter, entry.key),
-                      ),
-                      Divider(height: 1, color: theme.dividerColor),
-                    ],
                   ] else ...[
                     Align(
                       alignment: Alignment.centerLeft,
@@ -318,9 +301,8 @@ class _WebCodexState extends State<WebCodex> {
                         style: theme.textTheme.titleMedium,
                       ),
                     ),
-                    for (final rule in chapter.where(
-                      (rule) => _sectionOf(rule) == section,
-                    ))
+                    for (final rule
+                        in sections[section] ?? const <CodexEntryDTO>[])
                       _ruleTile(rule),
                   ],
                 ],

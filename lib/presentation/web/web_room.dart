@@ -175,15 +175,12 @@ class _WebRoomState extends State<WebRoom> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 15, 14, 11),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: WebTint.mint.surface(context),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: WebPaneTitle(
-              context.roomCode(room.roomCode),
-              subtitle: context.playerCount(room.players.length),
+          padding: const EdgeInsets.fromLTRB(15, 12, 15, 7),
+          child: Semantics(
+            header: true,
+            child: Text(
+              context.chinese ? '座位名单' : 'Roster',
+              style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
         ),
@@ -231,7 +228,6 @@ class _WebRoomState extends State<WebRoom> {
         ),
         ..._status(controller),
         const SizedBox(height: 12),
-        const Divider(height: 1),
         Expanded(
           child: FutureBuilder(
             future: _generals,
@@ -241,7 +237,7 @@ class _WebRoomState extends State<WebRoom> {
                   general.id: general,
               };
               return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
+                padding: const EdgeInsets.fromLTRB(12, 3, 12, 17),
                 itemCount: room.players.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 6),
                 itemBuilder: (context, index) {
@@ -254,7 +250,7 @@ class _WebRoomState extends State<WebRoom> {
                   return Material(
                     color: selected
                         ? WebTint.mint.surface(context)
-                        : colors.surface,
+                        : colors.surfaceContainerLow,
                     borderRadius: radius,
                     child: ListTile(
                       shape: RoundedRectangleBorder(borderRadius: radius),
@@ -397,6 +393,75 @@ class _WebRoomState extends State<WebRoom> {
 }
 
 enum _RoomAction { clear, leave }
+
+/// Lets the reader switch seats on narrow displays while preserving the room.
+class WebRoomSeatStrip extends StatefulWidget {
+  const WebRoomSeatStrip({
+    super.key,
+    required this.room,
+    required this.selectedId,
+    required this.onOpen,
+  });
+
+  final GameSessionRoom room;
+  final String? selectedId;
+  final ValueChanged<String> onOpen;
+
+  @override
+  State<WebRoomSeatStrip> createState() => _WebRoomSeatStripState();
+}
+
+class _WebRoomSeatStripState extends State<WebRoomSeatStrip> {
+  late final _generals = GeneralLoader().getGenerals();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<GeneralCard>>(
+    future: _generals,
+    builder: (context, snapshot) {
+      final generals = {
+        for (final card in snapshot.data ?? const <GeneralCard>[])
+          card.id: card,
+      };
+      final seats = [
+        for (final player in widget.room.orderedPlayers)
+          if (generals[player.generalId] case final card?) (player, card),
+      ];
+      if (seats.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 7, bottom: 8),
+        child: Semantics(
+          label: context.chinese ? '座位名单' : 'Room roster',
+          container: true,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (player, card) in seats)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      avatar: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: WebArtwork(
+                          (generals[player.skinId] ?? card).imagePath,
+                        ),
+                      ),
+                      label: Text(context.name(card.nameEn, card.nameCn)),
+                      tooltip: player.displayName,
+                      showCheckmark: false,
+                      selected: widget.selectedId == card.id,
+                      selectedColor: WebTint.mint.surface(context),
+                      onSelected: (_) => widget.onOpen(card.id),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
 
 class _GeneralPicker extends StatefulWidget {
   const _GeneralPicker();

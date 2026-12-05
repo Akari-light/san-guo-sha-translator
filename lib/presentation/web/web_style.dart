@@ -191,23 +191,66 @@ class WebArtwork extends StatelessWidget {
   }
 }
 
-class WebPaneTitle extends StatelessWidget {
-  const WebPaneTitle(this.title, {super.key, this.subtitle});
+class WebSectionHeading extends StatelessWidget {
+  const WebSectionHeading({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.tint,
+    this.status,
+  });
+
   final String title;
-  final String? subtitle;
+  final IconData icon;
+  final WebTint tint;
+  final String? status;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          context.tr(title),
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        if (subtitle != null) Text(subtitle!),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final compact = MediaQuery.sizeOf(context).width < 650;
+    return Padding(
+      padding: EdgeInsets.only(
+        top: compact ? 13 : 20,
+        bottom: compact ? 11 : 15,
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: compact ? 20 : 25,
+            backgroundColor: tint.surface(context),
+            child: Icon(
+              icon,
+              color: tint.ink(context),
+              size: compact ? 20 : 25,
+            ),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    context.tr(title),
+                    style: compact
+                        ? theme.textTheme.headlineSmall
+                        : theme.textTheme.displaySmall,
+                  ),
+                ),
+                if (status case final value?)
+                  Text(
+                    value,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

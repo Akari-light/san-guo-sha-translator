@@ -27,30 +27,23 @@ typedef _GalleryPosition = ({_GridGeometry geometry, double offset});
 
 enum _Sort { defaultOrder, name, cardId, power }
 
-class WebCatalogController extends ChangeNotifier {
-  WebCatalogState? state;
-  void refresh() => notifyListeners();
-}
-
 class WebCatalog extends StatefulWidget {
   const WebCatalog({
     super.key,
     required this.category,
     required this.selectedId,
     required this.onOpen,
-    required this.controller,
   });
 
   final SearchCategory category;
   final String? selectedId;
   final ValueChanged<String> onOpen;
-  final WebCatalogController controller;
 
   @override
-  State<WebCatalog> createState() => WebCatalogState();
+  State<WebCatalog> createState() => _WebCatalogState();
 }
 
-class WebCatalogState extends State<WebCatalog> {
+class _WebCatalogState extends State<WebCatalog> {
   late Future<List<Object>> _items = _load();
   final _scroll = ScrollController();
   final _controlRevision = ValueNotifier(0);
@@ -87,41 +80,34 @@ class WebCatalogState extends State<WebCatalog> {
 
   @override
   void dispose() {
-    widget.controller.state = null;
     _scroll.dispose();
     _controlRevision.dispose();
     super.dispose();
   }
 
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.state = this;
-    _items.then((_) {
-      if (mounted) widget.controller.refresh();
-    });
-  }
-
-  Widget filters(BuildContext panelContext, {bool closeButton = false}) =>
-      FutureBuilder<List<Object>>(
-        future: _items,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) return const SizedBox.shrink();
-          return ListenableBuilder(
-            listenable: _controlRevision,
-            builder: (context, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _controls(snapshot.data!, _visible(snapshot.data!).length),
-                if (closeButton)
-                  FilledButton(
-                    onPressed: () => Navigator.pop(panelContext),
-                    child: Text(context.chinese ? '查看结果' : 'Show results'),
-                  ),
-              ],
-            ),
-          );
-        },
+  Widget _filterSheet(BuildContext sheetContext, List<Object> entries) =>
+      SafeArea(
+        child: FractionallySizedBox(
+          heightFactor: .83,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: _controlRevision,
+                  builder: (context, _) =>
+                      SingleChildScrollView(child: _controls(entries)),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: FilledButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  child: const WebLabel('Show results'),
+                ),
+              ),
+            ],
+          ),
+        ),
       );
 
   void _change(VoidCallback change) {
@@ -139,7 +125,6 @@ class WebCatalogState extends State<WebCatalog> {
     }
     setState(change);
     _controlRevision.value++;
-    widget.controller.refresh();
   }
 
   void _toggle<T>(Set<T> selected, T value) {
@@ -236,84 +221,183 @@ class WebCatalogState extends State<WebCatalog> {
       final all = snapshot.data ?? [];
       final visible = _visible(all);
       _shown = visible;
-      final narrow = MediaQuery.sizeOf(context).width < 650;
-      return Column(
-        children: [
-          if (narrow) _filterAccess(),
-          Expanded(
-            child: Scrollbar(
-              controller: _scroll,
-              child: CustomScrollView(
-                controller: _scroll,
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.tr(_generals ? 'Generals' : 'Library'),
-                            style: Theme.of(context).textTheme.displaySmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          Text(
-                            context.chinese
-                                ? '${visible.length} ${_generals ? '名武将' : '张卡牌'}'
-                                : '${visible.length} ${_generals ? 'generals' : 'cards'}',
-                          ),
-                        ],
+      return LayoutBuilder(
+        builder: (context, size) {
+          final wide = size.maxWidth >= 895;
+          final theme = Theme.of(context);
+          final tint = _generals ? WebTint.lavender : WebTint.peach;
+          final gutter = size.maxWidth >= 900 ? 34.0 : 16.0;
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 18, bottom: 13),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                context.tr(_generals ? 'Generals' : 'Library'),
+                                style: wide
+                                    ? theme.textTheme.displaySmall
+                                    : theme.textTheme.headlineMedium,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                context.results(visible.length),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                      if (!wide)
+                        OutlinedButton.icon(
+                          onPressed: () => showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            showDragHandle: true,
+                            builder: (context) => _filterSheet(context, all),
+                          ),
+                          icon: const Icon(Icons.tune, size: 18),
+                          label: Text(
+                            context.tr('Filters & sort') +
+                                (_filterCount > 0 ? ' · $_filterCount' : ''),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (visible.isEmpty)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: WebLabel('No entries match these filters.'),
+                ),
+                const Divider(height: 1),
+                const SizedBox(height: 11),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (wide) ...[
+                        SizedBox(
+                          width: 178,
+                          child: Material(
+                            color: theme.colorScheme.surface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                              side: BorderSide(color: theme.dividerColor),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: SingleChildScrollView(
+                              primary: false,
+                              child: _controls(all),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_filterCount > 0) _activeFilters(all, tint),
+                            Expanded(
+                              child: Scrollbar(
+                                controller: _scroll,
+                                child: CustomScrollView(
+                                  key: PageStorageKey(widget.category),
+                                  controller: _scroll,
+                                  slivers: [
+                                    if (visible.isEmpty)
+                                      const SliverFillRemaining(
+                                        hasScrollBody: false,
+                                        child: Center(
+                                          child: WebLabel(
+                                            'No entries match these filters.',
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      SliverLayoutBuilder(
+                                        builder: (context, constraints) =>
+                                            _gallery(constraints, visible),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    )
-                  else
-                    SliverLayoutBuilder(
-                      builder: (context, constraints) =>
-                          _gallery(constraints, visible),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
+          );
+        },
       );
     },
   );
 
-  Widget _filterAccess() => Align(
-    alignment: Alignment.centerLeft,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 6, 18, 3),
-      child: OutlinedButton.icon(
-        onPressed: () => showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          showDragHandle: true,
-          builder: (sheetContext) => FractionallySizedBox(
-            heightFactor: .82,
-            child: SafeArea(
-              child: SingleChildScrollView(
-                child: filters(sheetContext, closeButton: true),
-              ),
-            ),
-          ),
+  Widget _activeFilters(List<Object> entries, WebTint tint) {
+    final selections = <(String, VoidCallback)>[
+      for (final group in _groups)
+        (
+          context.tr(group),
+          () => _change(() {
+            _groups.remove(group);
+            if (!_generals) {
+              _subtypes.retainAll(_subtypeOptions(entries.cast<LibraryDTO>()));
+            }
+          }),
         ),
-        icon: const Icon(Icons.tune, size: 19),
-        label: Text(
-          '${context.tr('Filters & sort')}${_filterCount == 0 ? '' : ' · $_filterCount'}',
+      for (final expansion in _expansions)
+        (
+          context.name(expansion.labelEn, expansion.labelCn),
+          () => _change(() => _expansions.remove(expansion)),
+        ),
+      for (final subtype in _subtypes)
+        (context.tr(subtype), () => _change(() => _subtypes.remove(subtype))),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final (name, remove) in selections)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: InputChip(
+                  label: Text(name),
+                  deleteIcon: const Icon(Icons.close, size: 15),
+                  deleteButtonTooltipMessage: context.chinese
+                      ? '移除 $name'
+                      : 'Remove $name',
+                  backgroundColor: tint.surface(context),
+                  labelStyle: TextStyle(color: tint.ink(context)),
+                  onDeleted: remove,
+                  shape: const StadiumBorder(),
+                  side: BorderSide.none,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+          ],
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _controls(List<Object> all, int count) {
+  Widget _controls(List<Object> all) {
     final cards = _generals ? const <LibraryDTO>[] : all.cast<LibraryDTO>();
     final generals = _generals
         ? all.cast<GeneralCard>()
@@ -337,7 +421,7 @@ class WebCatalogState extends State<WebCatalog> {
     final filtered =
         _groups.isNotEmpty || _expansions.isNotEmpty || _subtypes.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 14, 6, 14),
+      padding: const EdgeInsets.fromLTRB(10, 13, 10, 13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -441,16 +525,6 @@ class WebCatalogState extends State<WebCatalog> {
               ],
             ],
           ),
-          const SizedBox(height: 6),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              context.chinese
-                  ? '$count ${_generals ? '名武将' : '张卡牌'}'
-                  : '$count ${_generals ? 'generals' : 'cards'}',
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-          ),
         ],
       ),
     );
@@ -503,6 +577,9 @@ class WebCatalogState extends State<WebCatalog> {
       onPressed: onTap,
       style: TextButton.styleFrom(
         foregroundColor: Theme.of(context).colorScheme.onSurface,
+        backgroundColor: selected
+            ? Theme.of(context).colorScheme.primaryContainer
+            : null,
         alignment: Alignment.centerLeft,
         minimumSize: const Size(0, 34),
         padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -519,8 +596,8 @@ class WebCatalogState extends State<WebCatalog> {
   Widget _gallery(SliverConstraints constraints, List<_GalleryItem> items) {
     const gap = 14.0;
     final width = constraints.crossAxisExtent;
-    final minWidth = width < 650 ? 145 : 200;
-    final available = (width - 36).clamp(0.0, double.infinity);
+    final minWidth = width < 650 ? 135 : 185;
+    final available = width;
     final columns = ((available + gap) / (minWidth + gap)).floor().clamp(1, 12);
     final cell = ((available - (columns - 1) * gap) / columns).clamp(
       0.0,

@@ -139,8 +139,6 @@ class _WorkspaceState extends State<_Workspace> {
   final _search = WebSearchController();
   final _searchKey = GlobalKey<WebLiveSearchState>();
   final _visited = <WebSection>{};
-  final _generalsFilter = WebCatalogController();
-  final _libraryFilter = WebCatalogController();
   final _codexJump = ValueNotifier<WebCodexJump?>(null);
 
   WebLocation get _location => widget.location;
@@ -185,8 +183,6 @@ class _WorkspaceState extends State<_Workspace> {
     HardwareKeyboard.instance.removeHandler(_handleSearchShortcut);
     _search.dispose();
     _codexJump.dispose();
-    _generalsFilter.dispose();
-    _libraryFilter.dispose();
     super.dispose();
   }
 
@@ -238,13 +234,6 @@ class _WorkspaceState extends State<_Workspace> {
         onLanguage: widget.onLanguage,
         roomActive: controller?.room != null,
         search: _location.section == WebSection.home ? null : _liveSearch(),
-        filters: _location.id == null
-            ? switch (_location.section) {
-                WebSection.generals => _generalsFilter,
-                WebSection.library => _libraryFilter,
-                _ => null,
-              }
-            : null,
         child: _content(),
       ),
     );
@@ -261,7 +250,7 @@ class _WorkspaceState extends State<_Workspace> {
     },
   );
 
-  Widget _reader(WebLocation location, VoidCallback back) => WebReader(
+  Widget _reader(WebLocation location, VoidCallback? back) => WebReader(
     key: ValueKey((location.section, location.category, location.id)),
     location: location,
     onBack: back,
@@ -279,83 +268,163 @@ class _WorkspaceState extends State<_Workspace> {
     ),
   );
 
+  static const _introRule = 'flow_3_1_turn_flow';
+
   Widget _content() => LayoutBuilder(
     builder: (context, size) {
       final location = _location;
       final section = location.section;
+      final room = widget.room?.room;
+      final isRoom = section == WebSection.room;
+      final isCodex = section == WebSection.codex;
       final read =
           location.id != null &&
           location.category != null &&
-          (section != WebSection.room || widget.room?.room != null);
-      final split =
-          size.maxWidth >= 800 &&
-          (section == WebSection.room || section == WebSection.codex) &&
-          (section != WebSection.room || widget.room?.room != null);
-      final width = size.maxWidth;
+          (!isRoom || room != null);
+      final wide = size.maxWidth >= 820;
+      final split = wide && (isCodex || (isRoom && room != null));
+      final firstGeneral = isRoom
+          ? room?.orderedPlayers
+                .where((player) => player.generalId != null)
+                .firstOrNull
+                ?.generalId
+          : null;
+
+      final reading = read
+          ? location
+          : split && isCodex
+          ? const WebLocation(
+              WebSection.codex,
+              category: SearchCategory.rules,
+              id: _introRule,
+            )
+          : split && firstGeneral != null
+          ? WebLocation(
+              WebSection.room,
+              category: SearchCategory.generals,
+              id: firstGeneral,
+            )
+          : null;
+      final heading = isCodex || isRoom;
+      final gutter = heading ? (wide ? 26.0 : 14.0) : 0.0;
+      final gap = split ? 16.0 : 0.0;
+      final contentWidth = size.maxWidth - gutter * 2;
       final outlineWidth = !split
-          ? width
-          : switch (section) {
-              WebSection.codex => width >= 1100 ? 370.0 : 300.0,
-              WebSection.room => width >= 1100 ? 425.0 : 340.0,
-              _ => width * .55,
-            };
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: outlineWidth,
-            child: Offstage(
-              offstage: read && !split,
-              child: ExcludeFocus(
-                excluding: read && !split,
-                child: IndexedStack(
-                  index: section.index,
-                  sizing: StackFit.expand,
-                  children: [
-                    for (final tab in WebSection.values)
-                      if (_visited.contains(tab))
-                        TickerMode(
-                          enabled: tab == section,
-                          child: _destination(tab),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                  ],
-                ),
+          ? contentWidth
+          : (contentWidth * .32).clamp(272.0, isRoom ? 390.0 : 344.0);
+      final colors = Theme.of(context).colorScheme;
+
+      Widget panel(Widget child) => Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(17),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      );
+
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (heading && (!read || split))
+              WebSectionHeading(
+                title: section.label,
+                icon: section.icon,
+                tint: isRoom ? WebTint.mint : WebTint.lavender,
+                status: isRoom && room != null
+                    ? '${context.roomCode(room.roomCode)} · ${context.playerCount(room.players.length)}'
+                    : null,
               ),
-            ),
-          ),
-          if (split)
-            Positioned(
-              left: outlineWidth,
-              top: 0,
-              bottom: 0,
-              child: const VerticalDivider(width: 1),
-            ),
-          if (read || split)
-            Positioned(
-              top: 0,
-              right: 0,
-              bottom: 0,
-              left: split ? outlineWidth + 1 : 0,
-              child: read
-                  ? _reader(location, () => _navigate(section))
-                  : const Center(
-                      child: WebLabel(
-                        'Select an entry to read its translation.',
+            if (isRoom && !split && read && room != null)
+              WebRoomSeatStrip(
+                room: room,
+                selectedId: reading?.id,
+                onOpen: (id) =>
+                    _entry(WebSection.room, SearchCategory.generals, id),
+              ),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: outlineWidth,
+                    child: Offstage(
+                      offstage: read && !split,
+                      child: ExcludeFocus(
+                        excluding: read && !split,
+                        child: IndexedStack(
+                          index: section.index,
+                          sizing: StackFit.expand,
+                          children: [
+                            for (final tab in WebSection.values)
+                              if (_visited.contains(tab))
+                                TickerMode(
+                                  enabled: tab == section,
+                                  child:
+                                      tab == WebSection.codex ||
+                                          tab == WebSection.room
+                                      ? panel(
+                                          _destination(
+                                            tab,
+                                            defaultId: tab == section
+                                                ? reading?.id
+                                                : null,
+                                          ),
+                                        )
+                                      : _destination(tab),
+                                )
+                              else
+                                const SizedBox.shrink(),
+                          ],
+                        ),
                       ),
                     ),
+                  ),
+                  if (reading != null || split)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      left: split ? outlineWidth + gap : 0,
+                      child: reading == null
+                          ? panel(
+                              Center(
+                                child: Text(
+                                  context.chinese
+                                      ? '入座后在名单中选择一名武将。'
+                                      : 'Choose a general from the roster to see their skills.',
+                                ),
+                              ),
+                            )
+                          : heading
+                          ? panel(
+                              _reader(
+                                reading,
+                                read ? () => _navigate(section) : null,
+                              ),
+                            )
+                          : _reader(reading, () => _navigate(section)),
+                    ),
+                ],
+              ),
             ),
-        ],
+            if (heading) SizedBox(height: wide ? 18 : 8),
+          ],
+        ),
       );
     },
   );
 
-  Widget _destination(WebSection tab) {
-    final selected = tab == _location.section ? _location.id : null;
+  Widget _destination(WebSection tab, {String? defaultId}) {
+    final selected = tab == _location.section
+        ? _location.id ?? defaultId
+        : null;
     return switch (tab) {
       WebSection.home => WebHome(
         room: widget.room,
@@ -376,13 +445,11 @@ class _WorkspaceState extends State<_Workspace> {
         onInPlay: (id) => _entry(WebSection.room, SearchCategory.generals, id),
       ),
       WebSection.generals => WebCatalog(
-        controller: _generalsFilter,
         category: SearchCategory.generals,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.generals, id),
       ),
       WebSection.library => WebCatalog(
-        controller: _libraryFilter,
         category: SearchCategory.cards,
         selectedId: selected,
         onOpen: (id) => _entry(tab, SearchCategory.cards, id),
