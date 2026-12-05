@@ -977,9 +977,10 @@ class _GalleryTile extends StatelessWidget {
                                 child: ExcludeSemantics(
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
-                                      color: colors.primaryContainer,
+                                      color: const Color(0xff191919),
                                       border: Border.all(
-                                        color: colors.primary.withValues(alpha: .55),
+                                        color: Colors.white54,
+                                        width: .5,
                                       ),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
@@ -991,8 +992,9 @@ class _GalleryTile extends StatelessWidget {
                                       child: Text(
                                         expansion.badge,
                                         style: theme.textTheme.labelSmall?.copyWith(
-                                          color: colors.onPrimaryContainer,
-                                          fontWeight: FontWeight.w800,
+                                          color: accent,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
                                           height: 1.1,
                                         ),
                                       ),
