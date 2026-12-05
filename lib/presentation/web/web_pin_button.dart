@@ -69,6 +69,26 @@ class _WebPinButtonState extends State<WebPinButton> {
     }
   }
 
+  Widget _icon(IconData icon, {bool filled = false}) {
+    if (widget.artworkLabel == null) return Icon(icon);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0x99191919),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: SizedBox.square(
+        dimension: 24,
+        child: Center(
+          child: Icon(
+            icon,
+            size: 15,
+            color: filled ? const Color(0xffd6e8f6) : Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pinned = _pinned == true;
@@ -78,20 +98,21 @@ class _WebPinButtonState extends State<WebPinButton> {
       tooltip: artworkLabel == null ? action : '$action · $artworkLabel',
       onPressed: _saving || _pinned == null ? null : _toggle,
       isSelected: pinned,
-      icon: const Icon(Icons.push_pin_outlined),
-      selectedIcon: const Icon(Icons.push_pin),
+      icon: _icon(Icons.push_pin_outlined),
+      selectedIcon: _icon(Icons.push_pin, filled: true),
       style: artworkLabel == null
           ? null
           : IconButton.styleFrom(
-              backgroundColor: const Color(0xe6191919),
-              foregroundColor: pinned
-                  ? const Color(0xffa8d3f4)
-                  : Colors.white,
-              side: const BorderSide(color: Colors.white38),
-              minimumSize: const Size.square(40),
+              backgroundColor: Colors.transparent,
+              hoverColor: Colors.white12,
+              focusColor: Colors.white30,
+              highlightColor: Colors.white24,
+              fixedSize: const Size.square(44),
+              padding: EdgeInsets.zero,
               visualDensity: VisualDensity.standard,
-              padding: const EdgeInsets.all(8),
-              iconSize: 19,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
     );
   }

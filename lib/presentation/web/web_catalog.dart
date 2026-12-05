@@ -1143,8 +1143,8 @@ class _GalleryTile extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 7,
-            right: 7,
+            top: 2,
+            right: 2,
             child: WebPinButton(
               key: ValueKey((item.id, pinType)),
               id: item.id,

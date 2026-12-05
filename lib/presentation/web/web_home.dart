@@ -45,6 +45,7 @@ class _WebHomeState extends State<WebHome> {
   late final StreamSubscription<dynamic> _pinsChanged;
   late final StreamSubscription<void> _recentChanged;
   late Future<PinnedCards> _pins;
+  bool _clearingPins = false;
   late Future<RecentlyViewed> _recent;
   final _historyScroll = ScrollController();
   final _historyKey = GlobalKey();
@@ -347,6 +348,41 @@ class _WebHomeState extends State<WebHome> {
     builder: (context, snapshot) => _history(snapshot),
   );
 
+  Future<void> _confirmClearPins() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const WebLabel('Clear all pins?'),
+        content: const WebLabel(
+          'This removes all pinned generals and Library cards from Home.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const WebLabel('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const WebLabel('Clear pins'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _clearingPins = true);
+    try {
+      await _home.clearAll();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: WebLabel('Could not clear pins.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _clearingPins = false);
+    }
+  }
+
   Widget _pinned() => FutureBuilder<PinnedCards>(
     future: _pins,
     builder: (context, snapshot) {
@@ -374,8 +410,21 @@ class _WebHomeState extends State<WebHome> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _heading('Pinned'),
-              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: _heading('Pinned')),
+                  TextButton(
+                    onPressed: _clearingPins ? null : _confirmClearPins,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context)
+                          .colorScheme
+                          .onSurfaceVariant,
+                    ),
+                    child: const WebLabel('Clear pins'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
               Wrap(
                 spacing: spacing,
                 runSpacing: 4,
