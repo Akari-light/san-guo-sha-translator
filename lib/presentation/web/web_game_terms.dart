@@ -77,10 +77,10 @@ class WebGameTerms extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
-      color: theme.colorScheme.surfaceContainer,
+      color: theme.colorScheme.surface,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: theme.dividerColor),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(17),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 9),
@@ -91,7 +91,7 @@ class WebGameTerms extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    context.chinese ? '用语说明' : 'A little clarity',
+                    context.chinese ? '游戏术语' : 'Game terms',
                     style: theme.textTheme.titleMedium,
                   ),
                 ),

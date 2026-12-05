@@ -77,7 +77,7 @@ class _WebReaderState extends State<WebReader> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: theme.colorScheme.surface,
+      color: theme.scaffoldBackgroundColor,
       child: FutureBuilder(
         future: _entry,
         builder: (context, snapshot) {
@@ -527,6 +527,12 @@ class _WebReaderState extends State<WebReader> {
     image: card.imagePath,
     id: card.id,
     accent: AppTheme.factionColor(card.faction),
+    tint: switch (card.faction) {
+      'Shu' => WebTint.peach,
+      'Wu' => WebTint.mint,
+      'God' => WebTint.amber,
+      _ => WebTint.lavender,
+    },
     metadata: [
       _text(card.expansion.labelEn, card.expansion.labelCn),
       _text(card.faction, card.factionCn),
@@ -554,6 +560,7 @@ class _WebReaderState extends State<WebReader> {
     required String image,
     required String id,
     required Color accent,
+    required WebTint tint,
     required List<String> metadata,
     required String heading,
     required List<Widget> paragraphs,
@@ -568,7 +575,11 @@ class _WebReaderState extends State<WebReader> {
       final artworkWidth = wide
           ? (width * .27).clamp(208, 330).toDouble()
           : 84.0;
-      final pale = webTheme(Brightness.light);
+      final colors = theme.colorScheme;
+      final inlineTopicIndex = (widget.location.skillIndex ?? 0).clamp(
+        0,
+        paragraphs.isEmpty ? 0 : paragraphs.length - 1,
+      );
       final art = SizedBox(
         width: artworkWidth,
         child: Column(
@@ -593,84 +604,131 @@ class _WebReaderState extends State<WebReader> {
       final identity = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(metadata.join('  /  '), style: theme.textTheme.labelLarge),
-          const SizedBox(height: 7),
-          Text(
-            _text(en, cn),
-            style: theme.textTheme.displaySmall?.copyWith(
-              fontFamily: 'Instrument Serif',
-              fontSize: wide ? 56 : 34,
-              fontWeight: FontWeight.w400,
-              height: 1.04,
-            ),
-          ),
-          if (cn.isNotEmpty && en.isNotEmpty && en != cn)
-            Text(_chinese ? en : cn, style: theme.textTheme.titleMedium),
-          if (!wide)
-            Text(
-              id,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontFamily: 'monospace',
+          Semantics(
+            header: true,
+            child: Text(
+              _text(en, cn),
+              style: theme.textTheme.displaySmall?.copyWith(
+                fontSize: wide ? 58 : 33,
+                fontWeight: FontWeight.w800,
+                letterSpacing: wide ? -2.5 : -.9,
+                height: 1.04,
               ),
             ),
+          ),
+          if (cn.isNotEmpty && en.isNotEmpty && en != cn) ...[
+            const SizedBox(height: 5),
+            Text(_chinese ? en : cn, style: theme.textTheme.titleMedium),
+          ],
+          const SizedBox(height: 9),
+          Wrap(
+            spacing: 9,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (metadata.isNotEmpty)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color.alphaBlend(
+                      accent.withValues(alpha: .14),
+                      colors.surface,
+                    ),
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.circle, size: 6, color: accent),
+                        const SizedBox(width: 5),
+                        Text(metadata.first, style: theme.textTheme.labelSmall),
+                      ],
+                    ),
+                  ),
+                ),
+              for (final item in metadata.skip(1))
+                Text(item, style: theme.textTheme.labelMedium),
+              Text(
+                id,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ],
       );
       final terms = WebGameTerms(
         onClose: () => setState(() => _showTerms = false),
       );
-      final reading = Theme(
-        data: pale,
-        child: Material(
-          color: const Color(0xfff1efe9),
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            padding: EdgeInsets.all(wide ? 24 : 15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    Text(
-                      heading,
-                      style: pale.textTheme.headlineSmall?.copyWith(
-                        fontFamily: 'Instrument Serif',
-                        fontSize: 27,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => setState(() => _showTerms = !_showTerms),
-                      icon: const Icon(Icons.menu_book_outlined, size: 17),
-                      label: Text(_chinese ? '游戏术语' : 'Game terms'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                for (final (index, paragraph) in paragraphs.indexed) ...[
-                  paragraph,
-                  if (_showTerms && !sideTerms && index == 0)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Theme(data: theme, child: terms),
-                    ),
-                ],
-                if (_showTerms && !sideTerms && paragraphs.isEmpty)
-                  Theme(data: theme, child: terms),
-                ...tail,
-              ],
-            ),
+      final reading = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text(heading, style: theme.textTheme.headlineSmall),
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _showTerms = !_showTerms),
+                icon: const Icon(Icons.menu_book_outlined, size: 17),
+                label: Text(_chinese ? '游戏术语' : 'Game terms'),
+              ),
+            ],
           ),
+          const SizedBox(height: 6),
+          for (final (index, paragraph) in paragraphs.indexed) ...[
+            paragraph,
+            if (_showTerms && !sideTerms && index == inlineTopicIndex)
+              Padding(padding: const EdgeInsets.only(bottom: 16), child: terms),
+          ],
+          if (_showTerms && !sideTerms && paragraphs.isEmpty) terms,
+          ...tail,
+        ],
+      );
+      final toolsRow = Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Wrap(
+          spacing: 9,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ?tools,
+            FilterChip(
+              selected: _bilingual,
+              onSelected: (value) => setState(() => _bilingual = value),
+              label: Text(_chinese ? '双语' : 'Bilingual'),
+            ),
+          ],
         ),
       );
       final content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (wide)
-            identity
-          else
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 13),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(19),
+                gradient: LinearGradient(
+                  colors: [
+                    tint.surface(context),
+                    theme.scaffoldBackgroundColor,
+                  ],
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [identity, toolsRow],
+              ),
+            )
+          else ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -679,20 +737,8 @@ class _WebReaderState extends State<WebReader> {
                 Expanded(child: identity),
               ],
             ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 9,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ?tools,
-              FilterChip(
-                selected: _bilingual,
-                onSelected: (value) => setState(() => _bilingual = value),
-                label: Text(_chinese ? '双语' : 'Bilingual'),
-              ),
-            ],
-          ),
+            toolsRow,
+          ],
           if (_showEditions && tools != null) _editionChoices,
           const SizedBox(height: 16),
           if (_showTerms && sideTerms)
@@ -725,7 +771,7 @@ class _WebReaderState extends State<WebReader> {
     message: context.tr('View full artwork'),
     child: Material(
       clipBehavior: Clip.antiAlias,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: () => showDialog<void>(
           context: context,
@@ -1059,29 +1105,23 @@ class _WebReaderState extends State<WebReader> {
 
   Widget _compareSkill(SkillDTO skill) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
-    child: Theme(
-      data: webTheme(Brightness.light),
-      child: Material(
-        color: const Color(0xfff1efe9),
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(15, 14, 15, 9),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _text(skill.nameEn, skill.nameCn),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 17,
-                ),
-              ),
-              const SizedBox(height: 4),
-              _body(_text(skill.descriptionEn, skill.descriptionCn)),
-              if (_bilingual)
-                _body(_chinese ? skill.descriptionEn : skill.descriptionCn),
-            ],
-          ),
+    child: Material(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(15, 14, 15, 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _text(skill.nameEn, skill.nameCn),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+            ),
+            const SizedBox(height: 4),
+            _body(_text(skill.descriptionEn, skill.descriptionCn)),
+            if (_bilingual)
+              _body(_chinese ? skill.descriptionEn : skill.descriptionCn),
+          ],
         ),
       ),
     ),
@@ -1094,81 +1134,75 @@ class _WebReaderState extends State<WebReader> {
       final colors = theme.colorScheme;
       final kind = _chinese ? skill.skillType.labelCn : skill.skillType.labelEn;
       final selected = widget.location.skillIndex == index;
-      return Column(
+      return DecoratedBox(
         key: _skillKeys.putIfAbsent(index, GlobalKey.new),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Divider(height: 1),
-          const SizedBox(height: 12),
-          AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 160),
-            padding: const EdgeInsets.only(left: 10, right: 1),
-            decoration: BoxDecoration(
-              color: selected ? colors.primaryContainer : null,
-              border: Border(
-                left: BorderSide(
-                  width: 3,
-                  color: selected ? colors.primary : Colors.transparent,
-                ),
-              ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 9,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Semantics(
-                        header: true,
-                        label: _text(skill.nameEn, skill.nameCn),
-                        excludeSemantics: true,
-                        child: Text(
-                          _text(skill.nameEn, skill.nameCn),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+        decoration: BoxDecoration(
+          color: selected ? colors.primaryContainer : null,
+          border: selected
+              ? Border.all(color: colors.primary.withValues(alpha: .62))
+              : null,
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(11, 7, 10, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!selected) const Divider(height: 1),
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 3,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            _text(skill.nameEn, skill.nameCn),
+                            style: theme.textTheme.titleLarge,
                           ),
                         ),
-                      ),
-                      if (skill.nameCn.isNotEmpty && !_chinese)
-                        Text(skill.nameCn, style: theme.textTheme.bodyMedium),
-                      if (kind.isNotEmpty) _tag(kind, context),
-                    ],
+                        if (skill.nameCn.isNotEmpty && !_chinese)
+                          Text(skill.nameCn, style: theme.textTheme.bodyMedium),
+                        if (kind.isNotEmpty) _tag(kind, context),
+                      ],
+                    ),
                   ),
+                  if (widget.onSkill != null)
+                    IconButton(
+                      tooltip: _chinese
+                          ? '定位到${skill.nameCn}'
+                          : 'Jump to ${skill.nameEn}',
+                      onPressed: () {
+                        if (selected) {
+                          _jumped = false;
+                          _revealSkill(card);
+                        } else {
+                          widget.onSkill!(index);
+                        }
+                      },
+                      icon: const Icon(Icons.link, size: 18),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              _body(
+                _text(skill.descriptionEn, skill.descriptionCn),
+                general: card,
+              ),
+              if (_bilingual &&
+                  skill.descriptionEn.isNotEmpty &&
+                  skill.descriptionCn.isNotEmpty)
+                _body(
+                  _chinese ? skill.descriptionEn : skill.descriptionCn,
+                  general: card,
+                  chineseText: !_chinese,
                 ),
-                if (widget.onSkill != null)
-                  IconButton(
-                    tooltip: _chinese
-                        ? '定位到${skill.nameCn}'
-                        : 'Jump to ${skill.nameEn}',
-                    onPressed: () {
-                      if (selected) {
-                        _jumped = false;
-                        _revealSkill(card);
-                      } else {
-                        widget.onSkill!(index);
-                      }
-                    },
-                    icon: const Icon(Icons.link, size: 18),
-                  ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(height: 7),
-          _body(_text(skill.descriptionEn, skill.descriptionCn), general: card),
-          if (_bilingual &&
-              skill.descriptionEn.isNotEmpty &&
-              skill.descriptionCn.isNotEmpty)
-            _body(
-              _chinese ? skill.descriptionEn : skill.descriptionCn,
-              general: card,
-              chineseText: !_chinese,
-            ),
-          const SizedBox(height: 16),
-        ],
+        ),
       );
     },
   );
@@ -1187,6 +1221,12 @@ class _WebReaderState extends State<WebReader> {
       if (card.range case final range?)
         _chinese ? '攻击范围 $range' : 'Range $range',
     ],
+    tint: switch (card.categoryEn) {
+      'Basic' => WebTint.mint,
+      'Weapon' => WebTint.peach,
+      'Treasure' || 'Divine Treasury' => WebTint.amber,
+      _ => WebTint.lavender,
+    },
     heading: _chinese ? '效果' : 'Card effect',
     paragraphs: [
       for (

@@ -31,10 +31,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  fonts:
-    - family: Instrument Serif
-      fonts:
-        - asset: lib/presentation/web/fonts/InstrumentSerif-Regular.ttf
 
   assets:
     - assets/data/characters_index.json
