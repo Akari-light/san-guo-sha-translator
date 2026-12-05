@@ -409,9 +409,12 @@ class _WebHomeState extends State<WebHome> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  context.tr('Recently viewed'),
-                  style: theme.textTheme.titleLarge,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    context.tr('Recently viewed'),
+                    style: theme.textTheme.titleLarge,
+                  ),
                 ),
               ),
               if (hasOverflow) ...[

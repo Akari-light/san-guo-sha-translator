@@ -227,8 +227,8 @@ class WebLiveSearchState extends State<WebLiveSearch> {
   }
 
   void closeSearch() {
-    _portal.hide();
-    _search.focus.unfocus();
+    if (_portal.isShowing) _portal.hide();
+    if (_search.focus.hasFocus) _search.focus.unfocus();
   }
 
   void _open(SearchEntry entry) {

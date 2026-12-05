@@ -155,7 +155,12 @@ class _WorkspaceState extends State<_Workspace> {
   void didUpdateWidget(_Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.location.uri != _location.uri) {
-      _searchKey.currentState?.closeSearch();
+      final next = _location.uri;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _location.uri == next) {
+          _searchKey.currentState?.closeSearch();
+        }
+      });
       _track(_location);
     }
   }
@@ -233,11 +238,13 @@ class _WorkspaceState extends State<_Workspace> {
         onLanguage: widget.onLanguage,
         roomActive: controller?.room != null,
         search: _location.section == WebSection.home ? null : _liveSearch(),
-        filters: switch (_location.section) {
-          WebSection.generals => _generalsFilter,
-          WebSection.library => _libraryFilter,
-          _ => null,
-        },
+        filters: _location.id == null
+            ? switch (_location.section) {
+                WebSection.generals => _generalsFilter,
+                WebSection.library => _libraryFilter,
+                _ => null,
+              }
+            : null,
         child: _content(),
       ),
     );
