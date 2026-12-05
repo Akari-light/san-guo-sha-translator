@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/home_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/game_session/application/game_session_controller.dart';
-import '../../features/game_session/domain/models/game_session_room.dart';
 import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
@@ -19,18 +19,22 @@ class WebHome extends StatefulWidget {
     required this.onEntry,
     required this.onGenerals,
     required this.onLibrary,
+    required this.onCodex,
     required this.onRoom,
     required this.onJoin,
     required this.onInPlay,
+    this.search,
   });
 
   final GameSessionController? room;
   final void Function(SearchCategory, String) onEntry;
   final VoidCallback onGenerals;
   final VoidCallback onLibrary;
+  final VoidCallback onCodex;
   final VoidCallback onRoom;
   final VoidCallback onJoin;
   final ValueChanged<String> onInPlay;
+  final Widget? search;
 
   @override
   State<WebHome> createState() => _WebHomeState();
@@ -69,80 +73,54 @@ class _WebHomeState extends State<WebHome> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, size) {
-      final wide = size.maxWidth >= 790;
-      final phone = MediaQuery.sizeOf(context).width < 650;
+      final wide = size.maxWidth >= 828;
+      final narrow = size.maxWidth < 650;
+      final active = widget.room?.room != null;
       final theme = Theme.of(context);
-      final session = _session(widget.room?.room);
+      final gutter = narrow ? 16.0 : 42.0;
       return ListView(
-        padding: EdgeInsets.fromLTRB(
-          wide ? 42 : 18,
-          wide ? 35 : 19,
-          wide ? 42 : 18,
-          30,
-        ),
+        padding: EdgeInsets.fromLTRB(gutter, narrow ? 16 : 28, gutter, 34),
         children: [
-          Align(
-            alignment: Alignment.topCenter,
+          Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1160),
+              constraints: const BoxConstraints(maxWidth: 1390),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.asset(
-                          'assets/images/logo.png',
-                          width: phone ? 52 : 72,
-                          height: phone ? 52 : 72,
-                          fit: BoxFit.cover,
-                        ),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      context.tr('Card lookup'),
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        fontSize: narrow ? 33 : 52,
                       ),
-                      const SizedBox(width: 17),
-                      Expanded(
-                        child: Text(
-                          context.tr('San Guo Sha'),
-                          style: phone
-                              ? theme.textTheme.headlineSmall
-                              : theme.textTheme.displaySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 19),
-                    child: Wrap(
-                      spacing: 10,
-                      children: [
-                        TextButton.icon(
-                          onPressed: widget.onGenerals,
-                          icon: const Icon(Icons.people_outline, size: 17),
-                          label: const WebLabel('Generals'),
-                        ),
-                        TextButton.icon(
-                          onPressed: widget.onLibrary,
-                          icon: const Icon(Icons.style_outlined, size: 17),
-                          label: const WebLabel('Library'),
-                        ),
-                      ],
                     ),
                   ),
-                  Divider(height: 1, color: theme.dividerColor),
-                  const SizedBox(height: 19),
+                  if (widget.search case final search?) ...[
+                    const SizedBox(height: 14),
+                    search,
+                  ],
+                  const SizedBox(height: 20),
+                  _browse(narrow: narrow),
+                  const SizedBox(height: 22),
                   if (wide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(flex: 6, child: _references()),
-                        const SizedBox(width: 34),
-                        Expanded(flex: 4, child: session),
+                        Expanded(flex: 7, child: _references()),
+                        if (widget.room != null) ...[
+                          const SizedBox(width: 20),
+                          Expanded(flex: 3, child: _session()),
+                        ],
                       ],
                     )
                   else ...[
-                    session,
-                    const SizedBox(height: 27),
+                    if (active) ...[_session(), const SizedBox(height: 16)],
                     _references(),
+                    if (!active && widget.room != null) ...[
+                      const SizedBox(height: 16),
+                      _session(),
+                    ],
                   ],
                 ],
               ),
@@ -153,62 +131,86 @@ class _WebHomeState extends State<WebHome> {
     },
   );
 
-  Widget _session(GameSessionRoom? room) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    if (widget.room == null) return const SizedBox.shrink();
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border.all(color: colors.outlineVariant),
-        borderRadius: BorderRadius.circular(16),
-      ),
+  Widget _browse({required bool narrow}) {
+    final generals = _BrowseLink(
+      title: 'Browse generals',
+      icon: Icons.person_outline,
+      tint: WebTint.lavender,
+      artwork: 'assets/images/generals/LE007.webp',
+      onTap: widget.onGenerals,
+    );
+    final library = _BrowseLink(
+      title: 'Browse cards',
+      icon: Icons.style_outlined,
+      tint: WebTint.peach,
+      artwork: 'assets/images/library/weapon_twin_swords.webp',
+      onTap: widget.onLibrary,
+    );
+    final codex = _BrowseLink(
+      title: 'Find a rule',
+      icon: Icons.menu_book_outlined,
+      tint: WebTint.mint,
+      compact: narrow,
+      onTap: widget.onCodex,
+    );
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(flex: narrow ? 1 : 11, child: generals),
+            const SizedBox(width: 12),
+            Expanded(flex: narrow ? 1 : 10, child: library),
+            if (!narrow) ...[
+              const SizedBox(width: 12),
+              Expanded(flex: 8, child: codex),
+            ],
+          ],
+        ),
+        if (narrow) ...[const SizedBox(height: 8), codex],
+      ],
+    );
+  }
+
+  Widget _session() {
+    final controller = widget.room!;
+    final room = controller.room;
+    final colors = Theme.of(context).colorScheme;
+    final ink = WebTint.mint.ink(context);
+    return Material(
+      color: WebTint.mint.surface(context),
+      borderRadius: BorderRadius.circular(19),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
+            Row(
               children: [
-                Text(
-                  context.tr('Current session'),
-                  style: theme.textTheme.titleLarge,
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: colors.surface.withValues(alpha: .60),
+                  child: Icon(Icons.groups_outlined, size: 20, color: ink),
                 ),
-                if (room != null)
-                  TextButton.icon(
-                    onPressed: widget.onRoom,
-                    icon: const Icon(Icons.arrow_outward, size: 15),
-                    label: const WebLabel('Open room'),
-                  ),
+                const SizedBox(width: 10),
+                Text(
+                  context.tr('Room'),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(color: ink),
+                ),
               ],
             ),
+            const SizedBox(height: 12),
             if (room == null)
-              Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const WebLabel('No active room'),
-                  TextButton(
-                    onPressed: widget.onRoom,
-                    child: const WebLabel('Create room'),
-                  ),
-                  TextButton(
-                    onPressed: widget.onJoin,
-                    child: const WebLabel('Join room'),
-                  ),
-                ],
-              )
+              Text(context.tr('No active room'), style: TextStyle(color: ink))
             else ...[
               Text(
                 '${context.roomCode(room.roomCode)} · ${context.playerCount(room.players.length)}',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(color: ink),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 9),
               FutureBuilder<List<GeneralCard>>(
                 future: _generals,
                 builder: (context, snapshot) {
@@ -219,224 +221,325 @@ class _WebHomeState extends State<WebHome> {
                   return Column(
                     children: [
                       if (snapshot.connectionState == ConnectionState.waiting)
-                        const LinearProgressIndicator()
-                      else if (snapshot.hasError)
-                        const WebLabel('Could not load the room’s generals.'),
-                      for (final seat in room.orderedPlayers) ...[
-                        const Divider(height: 1),
-                        if (byId[seat.generalId] case final general?)
-                          _row(
-                            RecentlyViewedCard.fromGeneral(general),
+                        const LinearProgressIndicator(),
+                      for (final seat in room.orderedPlayers)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: _roomSeat(
+                            general: byId[seat.generalId],
+                            skin: byId[seat.skinId],
                             player: seat.displayName,
-                          )
-                        else
-                          ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                            ),
-                            leading: const SizedBox(
-                              width: 38,
-                              height: 50,
-                              child: Center(child: Icon(Icons.person_outline)),
-                            ),
-                            title: Text(seat.displayName),
-                            subtitle: Text(
-                              seat.generalId ??
-                                  context.tr('Choosing a general'),
-                            ),
+                            generalId: seat.generalId,
+                            presence: context.tr(seat.presence.name),
+                            coordinator:
+                                seat.playerId == room.coordinatorPlayerId,
                           ),
-                      ],
+                        ),
                     ],
                   );
                 },
               ),
             ],
+            if (controller.busy || controller.connection.isRecovering)
+              const LinearProgressIndicator(),
+            if ((controller.error ?? controller.connection.message)
+                case final message?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(context.tr(message)),
+                ),
+              ),
+            const SizedBox(height: 9),
+            Wrap(
+              spacing: 7,
+              runSpacing: 6,
+              children: [
+                if (room != null)
+                  _roomAction(
+                    'Open room',
+                    widget.onRoom,
+                    icon: Icons.arrow_forward,
+                  )
+                else ...[
+                  _roomAction('Create room', widget.onRoom),
+                  _roomAction('Join room', widget.onJoin),
+                ],
+              ],
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _references() => FutureBuilder<PinnedCards>(
-    future: _pins,
-    builder: (context, pinsSnapshot) => FutureBuilder<RecentlyViewed>(
-      future: _recent,
-      builder: (context, recentSnapshot) {
-        final pins = pinsSnapshot.data;
-        final recent = recentSnapshot.data?.cards ?? [];
-        final cards = [
-          if (pins != null) ...[
-            ...pins.generals.map(RecentlyViewedCard.fromGeneral),
-            ...pins.library.map(RecentlyViewedCard.fromLibrary),
-          ],
-        ];
-        if (pinsSnapshot.hasData &&
-            recentSnapshot.hasData &&
-            cards.isEmpty &&
-            recent.isEmpty) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.chinese ? '你的资料' : 'Your references',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const Divider(),
-              Text(
-                context.chinese
-                    ? '固定的卡牌和最近查看的内容将显示在这里。'
-                    : 'Pinned cards and recently viewed references appear here.',
-              ),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _section(
-              'Pinned',
-              'Pin a card or general to keep it here.',
-              cards,
-              pinsSnapshot.connectionState == ConnectionState.waiting &&
-                  !pinsSnapshot.hasData,
-              failed: pinsSnapshot.hasError,
-              retry: () => setState(() => _pins = _home.getPinnedCards()),
-            ),
-            const SizedBox(height: 26),
-            _section(
-              'Recently viewed',
-              'Cards and generals you read will appear here.',
-              recent,
-              recentSnapshot.connectionState == ConnectionState.waiting &&
-                  !recentSnapshot.hasData,
-              failed: recentSnapshot.hasError,
-              retry: () => setState(() => _recent = _home.getRecentlyViewed()),
-              action: recent.isNotEmpty
-                  ? TextButton(
-                      onPressed: _home.clearRecentlyViewed,
-                      child: const WebLabel('Clear'),
-                    )
-                  : null,
-            ),
-          ],
-        );
-      },
+  Widget _roomAction(
+    String label,
+    VoidCallback onPressed, {
+    IconData? icon,
+  }) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      foregroundColor: WebTint.mint.ink(context),
+      minimumSize: const Size(0, 38),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        WebLabel(label),
+        if (icon != null) ...[const SizedBox(width: 5), Icon(icon, size: 16)],
+      ],
     ),
   );
 
-  Widget _section(
-    String title,
-    String empty,
-    List<RecentlyViewedCard> cards,
-    bool loading, {
-    required bool failed,
-    required VoidCallback retry,
-    Widget? action,
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              context.tr(title),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
-          if (title == 'Recently viewed' && cards.isNotEmpty) ...[
-            IconButton(
-              tooltip: context.chinese ? '向左滚动' : 'Scroll left',
-              onPressed: () => _scrollHistory(-240),
-              icon: const Icon(Icons.chevron_left),
-            ),
-            IconButton(
-              tooltip: context.chinese ? '向右滚动' : 'Scroll right',
-              onPressed: () => _scrollHistory(240),
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
-          ?action,
-        ],
-      ),
-      const Divider(),
-      if (loading)
-        const LinearProgressIndicator()
-      else if (failed)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: retry,
-            child: const WebLabel('Could not load references. Retry'),
-          ),
-        )
-      else if (cards.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text(context.tr(empty)),
-        )
-      else if (title == 'Pinned')
-        LayoutBuilder(
-          builder: (context, size) {
-            final width = size.maxWidth < 400 ? 132.0 : 155.0;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final card in cards)
-                  SizedBox(width: width, child: _collectionCard(card)),
-              ],
-            );
-          },
-        )
-      else
-        SizedBox(
-          height: 204,
-          child: Scrollbar(
-            thumbVisibility: true,
-            controller: _historyScroll,
-            child: ListView.separated(
-              controller: _historyScroll,
-              scrollDirection: Axis.horizontal,
-              itemCount: cards.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (context, index) => SizedBox(
-                width: 100,
-                child: _collectionCard(cards[index], compact: true),
-              ),
-            ),
+  Widget _roomSeat({
+    required GeneralCard? general,
+    required GeneralCard? skin,
+    required String player,
+    required String? generalId,
+    required String presence,
+    required bool coordinator,
+  }) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface.withValues(alpha: .70),
+      borderRadius: BorderRadius.circular(10),
+      child: ListTile(
+        dense: true,
+        minLeadingWidth: 32,
+        horizontalTitleGap: 8,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: SizedBox(
+            width: 31,
+            height: 42,
+            child: WebArtwork((skin ?? general)?.imagePath),
           ),
         ),
-    ],
-  );
-
-  void _scrollHistory(double delta) {
-    if (!_historyScroll.hasClients) return;
-    _historyScroll.animateTo(
-      (_historyScroll.offset + delta).clamp(
-        0,
-        _historyScroll.position.maxScrollExtent,
+        title: Text(
+          [
+            player,
+            if (coordinator) context.tr('Coordinator'),
+            presence,
+          ].join(' · '),
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        subtitle: Text(
+          general == null
+              ? generalId ?? context.tr('Choosing a general')
+              : context.name(general.nameEn, general.nameCn),
+          style: theme.textTheme.titleSmall,
+        ),
+        trailing: general == null
+            ? null
+            : const Icon(Icons.chevron_right, size: 17),
+        onTap: general == null ? null : () => widget.onInPlay(general.id),
       ),
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
     );
   }
 
-  Widget _collectionCard(RecentlyViewedCard card, {bool compact = false}) {
+  Widget _references() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FutureBuilder<RecentlyViewed>(
+        future: _recent,
+        builder: (context, snapshot) => _history(snapshot),
+      ),
+      FutureBuilder<PinnedCards>(
+        future: _pins,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(() => _pins = _home.getPinnedCards()),
+                child: const WebLabel('Could not load references. Retry'),
+              ),
+            );
+          }
+          final pins = snapshot.data;
+          if (pins == null || pins.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.tr('Pinned'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final card in [
+                      ...pins.generals.map(RecentlyViewedCard.fromGeneral),
+                      ...pins.library.map(RecentlyViewedCard.fromLibrary),
+                    ])
+                      SizedBox(width: 128, child: _collectionCard(card)),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ],
+  );
+
+  Widget _history(AsyncSnapshot<RecentlyViewed> snapshot) => LayoutBuilder(
+    builder: (context, constraints) {
+      final theme = Theme.of(context);
+      final cards = snapshot.data?.cards ?? [];
+      final cardWidth = (constraints.maxWidth / 4.7).clamp(111.0, 150.0);
+      final hasOverflow =
+          cards.length * (cardWidth + 10) - 10 > constraints.maxWidth;
+      final scale = MediaQuery.textScalerOf(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.tr('Recently viewed'),
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              if (hasOverflow) ...[
+                IconButton.outlined(
+                  tooltip: context.tr('Previous recent cards'),
+                  onPressed: () => _scrollHistory(-cardWidth - 10),
+                  icon: const Icon(Icons.chevron_left, size: 18),
+                ),
+                IconButton.outlined(
+                  tooltip: context.tr('Next recent cards'),
+                  onPressed: () => _scrollHistory(cardWidth + 10),
+                  icon: const Icon(Icons.chevron_right, size: 18),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 9),
+          if (snapshot.hasError)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () =>
+                    setState(() => _recent = _home.getRecentlyViewed()),
+                child: const WebLabel('Could not load references. Retry'),
+              ),
+            )
+          else if (!snapshot.hasData)
+            const LinearProgressIndicator()
+          else if (cards.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface.withValues(alpha: .56),
+                border: Border.all(color: theme.dividerColor),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Text(
+                context.tr('Open a card and it will appear here.'),
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            )
+          else
+            Semantics(
+              label: context.tr('Recently viewed'),
+              container: true,
+              child: SizedBox(
+                height: cardWidth * 880 / 630 + scale.scale(68) + 17,
+                child: Scrollbar(
+                  controller: _historyScroll,
+                  thumbVisibility: hasOverflow,
+                  child: Listener(
+                    onPointerSignal: _wheelHistory,
+                    child: ListView.separated(
+                      key: const PageStorageKey('web-recent-cards'),
+                      controller: _historyScroll,
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      itemCount: cards.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (context, index) => SizedBox(
+                        width: cardWidth,
+                        child: _collectionCard(cards[index], stretch: true),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  void _wheelHistory(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent ||
+        !_historyScroll.hasClients ||
+        event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs()) {
+      return;
+    }
+    final position = _historyScroll.position;
+    final target = (position.pixels + event.scrollDelta.dy).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (target == position.pixels) return;
+    // Leave the page's vertical scroll in charge at either end of the shelf.
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (_historyScroll.hasClients) _historyScroll.jumpTo(target);
+    });
+  }
+
+  void _scrollHistory(double delta) {
+    if (!_historyScroll.hasClients) return;
+    final target = (_historyScroll.offset + delta).clamp(
+      0.0,
+      _historyScroll.position.maxScrollExtent,
+    );
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _historyScroll.jumpTo(target);
+    } else {
+      _historyScroll.animateTo(
+        target,
+        duration: const Duration(milliseconds: 190),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  Widget _collectionCard(RecentlyViewedCard card, {bool stretch = false}) {
     final theme = Theme.of(context);
-    final accent = card.general != null
-        ? AppTheme.factionColor(card.general!.faction)
+    final general = card.general;
+    final accent = general != null
+        ? AppTheme.factionColor(general.faction)
         : AppTheme.categoryColor(
             card.libraryCard!.categoryEn,
             theme.brightness == Brightness.dark,
           );
+    final edition = general != null
+        ? context.name(general.expansion.labelEn, general.expansion.labelCn)
+        : context.name(
+            card.libraryCard!.categoryEn,
+            card.libraryCard!.categoryCn,
+          );
     return Material(
-      color: Color.alphaBlend(
-        accent.withValues(alpha: .12),
-        theme.colorScheme.surface,
-      ),
+      color: theme.colorScheme.surface,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: accent.withValues(alpha: .55)),
-        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: theme.dividerColor),
+        borderRadius: BorderRadius.circular(13),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -449,36 +552,172 @@ class _WebHomeState extends State<WebHome> {
           children: [
             AspectRatio(
               aspectRatio: 630 / 880,
-              child: WebArtwork(card.imagePath, fit: BoxFit.contain),
+              child: WebArtwork(card.imagePath),
             ),
             Padding(
-              padding: EdgeInsets.all(compact ? 6 : 10),
+              padding: const EdgeInsets.fromLTRB(8, 5, 8, 2),
+              child: Text(
+                edition,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 1),
               child: Text(
                 context.name(card.nameEn, card.nameCn),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: compact
-                    ? theme.textTheme.labelMedium
-                    : theme.textTheme.titleSmall,
+                style: theme.textTheme.titleSmall,
               ),
             ),
+            if (stretch) const Spacer() else const SizedBox(height: 7),
+            if (general != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                child: Text(
+                  card.id,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            SizedBox(height: 2.5, child: ColoredBox(color: accent)),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _row(RecentlyViewedCard card, {String? player}) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-    leading: SizedBox(width: 38, height: 50, child: WebArtwork(card.imagePath)),
-    title: Text(context.name(card.nameEn, card.nameCn)),
-    subtitle: player == null ? null : Text(player),
-    trailing: const Icon(Icons.arrow_outward, size: 16),
-    onTap: player != null
-        ? () => widget.onInPlay(card.id)
-        : () => widget.onEntry(
-            card.isGeneral ? SearchCategory.generals : SearchCategory.cards,
-            card.id,
+class _BrowseLink extends StatelessWidget {
+  const _BrowseLink({
+    required this.title,
+    required this.icon,
+    required this.tint,
+    required this.onTap,
+    this.artwork,
+    this.compact = false,
+  });
+
+  final String title;
+  final IconData icon;
+  final WebTint tint;
+  final VoidCallback onTap;
+  final String? artwork;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, size) {
+      final narrow = MediaQuery.sizeOf(context).width < 650;
+      final ink = tint.ink(context);
+      final theme = Theme.of(context);
+      final badge = CircleAvatar(
+        radius: narrow ? 14 : 17,
+        backgroundColor: theme.colorScheme.surface.withValues(alpha: .64),
+        child: Icon(icon, size: narrow ? 16 : 20, color: ink),
+      );
+      return Semantics(
+        button: true,
+        child: Material(
+          color: tint.surface(context),
+          borderRadius: BorderRadius.circular(narrow ? 14 : 18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Stack(
+              children: [
+                if (artwork case final image?)
+                  Positioned.fill(
+                    left: size.maxWidth * .34,
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (rect) => const LinearGradient(
+                        colors: [
+                          Colors.transparent,
+                          Colors.black54,
+                          Colors.black,
+                        ],
+                        stops: [0, .38, .78],
+                      ).createShader(rect),
+                      child: WebArtwork(
+                        image,
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(0, -.42),
+                      ),
+                    ),
+                  )
+                else
+                  Positioned(
+                    right: -19,
+                    bottom: -32,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 108,
+                        height: 108,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: ink.withValues(alpha: .10),
+                            width: 15,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: EdgeInsets.all(narrow ? 10 : 14),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: compact
+                          ? 24
+                          : narrow
+                          ? 66
+                          : 88,
+                    ),
+                    child: compact
+                        ? Row(
+                            children: [
+                              badge,
+                              const SizedBox(width: 8),
+                              _label(theme, context, ink),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              badge,
+                              SizedBox(height: narrow ? 9 : 17),
+                              _label(theme, context, ink),
+                            ],
+                          ),
+                  ),
+                ),
+              ],
+            ),
           ),
+        ),
+      );
+    },
+  );
+
+  Widget _label(ThemeData theme, BuildContext context, Color ink) => Wrap(
+    spacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(
+        context.tr(title),
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: ink,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      Icon(Icons.arrow_forward, color: ink, size: 15),
+    ],
   );
 }

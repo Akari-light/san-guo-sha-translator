@@ -89,6 +89,7 @@ class WebSearchField extends StatelessWidget {
     this.autofocus = true,
     this.onQueryChanged,
     this.showShortcut = false,
+    this.large = false,
   });
 
   final WebSearchController search;
@@ -97,6 +98,7 @@ class WebSearchField extends StatelessWidget {
   final bool autofocus;
   final VoidCallback? onQueryChanged;
   final bool showShortcut;
+  final bool large;
 
   @override
   Widget build(BuildContext context) => Focus(
@@ -128,7 +130,7 @@ class WebSearchField extends StatelessWidget {
           hintText: context.tr(hint),
           prefixIcon: const Icon(Icons.search),
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          contentPadding: EdgeInsets.symmetric(vertical: large ? 16 : 10),
           suffixIcon: search.field.text.isEmpty
               ? (showShortcut
                     ? Padding(
@@ -173,17 +175,19 @@ class WebLiveSearch extends StatefulWidget {
     required this.search,
     required this.onOpen,
     required this.inPlay,
+    this.large = false,
   });
 
   final WebSearchController search;
   final ValueChanged<SearchEntry> onOpen;
   final Set<String> inPlay;
+  final bool large;
 
   @override
-  State<WebLiveSearch> createState() => _WebLiveSearchState();
+  State<WebLiveSearch> createState() => WebLiveSearchState();
 }
 
-class _WebLiveSearchState extends State<WebLiveSearch> {
+class WebLiveSearchState extends State<WebLiveSearch> {
   final _portal = OverlayPortalController();
   final _anchor = LayerLink();
   final _region = Object();
@@ -222,13 +226,13 @@ class _WebLiveSearchState extends State<WebLiveSearch> {
     _portal.show();
   }
 
-  void _close() {
+  void closeSearch() {
     _portal.hide();
     _search.focus.unfocus();
   }
 
   void _open(SearchEntry entry) {
-    _close();
+    closeSearch();
     _search.field.clear();
     _search.update();
     widget.onOpen(entry);
@@ -236,23 +240,23 @@ class _WebLiveSearchState extends State<WebLiveSearch> {
 
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+    bindings: {const SingleActivator(LogicalKeyboardKey.escape): closeSearch},
     child: LayoutBuilder(
       builder: (context, size) => OverlayPortal(
         controller: _portal,
         overlayChildBuilder: (context) {
           final screen = MediaQuery.sizeOf(context);
-          final narrow = screen.width < 650;
+          final narrowHeader = screen.width < 650 && !widget.large;
           return Positioned.fill(
             child: CompositedTransformFollower(
               link: _anchor,
               showWhenUnlinked: false,
               targetAnchor: Alignment.bottomLeft,
-              offset: Offset(narrow ? -36 : 0, 6),
+              offset: Offset(narrowHeader ? -36 : 0, 6),
               child: Align(
                 alignment: Alignment.topLeft,
                 child: SizedBox(
-                  width: narrow ? screen.width - 20 : size.maxWidth,
+                  width: narrowHeader ? screen.width - 20 : size.maxWidth,
                   child: TextFieldTapRegion(
                     child: TapRegion(
                       groupId: _region,
@@ -269,12 +273,13 @@ class _WebLiveSearchState extends State<WebLiveSearch> {
           child: TapRegion(
             groupId: _region,
             onTapOutside: (_) {
-              if (_portal.isShowing) _close();
+              if (_portal.isShowing) closeSearch();
             },
             child: WebSearchField(
               search: _search,
               autofocus: false,
-              hint: size.maxWidth > 405
+              large: widget.large,
+              hint: size.maxWidth > 405 || widget.large
                   ? 'Search cards, generals, skills, and rules'
                   : 'Search',
               showShortcut: size.maxWidth > 405,

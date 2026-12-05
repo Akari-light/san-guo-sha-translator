@@ -137,6 +137,7 @@ class _Workspace extends StatefulWidget {
 
 class _WorkspaceState extends State<_Workspace> {
   final _search = WebSearchController();
+  final _searchKey = GlobalKey<WebLiveSearchState>();
   final _visited = <WebSection>{};
   final _generalsFilter = WebCatalogController();
   final _libraryFilter = WebCatalogController();
@@ -153,7 +154,10 @@ class _WorkspaceState extends State<_Workspace> {
   @override
   void didUpdateWidget(_Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.location.uri != _location.uri) _track(_location);
+    if (oldWidget.location.uri != _location.uri) {
+      _searchKey.currentState?.closeSearch();
+      _track(_location);
+    }
   }
 
   void _track(WebLocation location) {
@@ -228,14 +232,7 @@ class _WorkspaceState extends State<_Workspace> {
         onTheme: widget.onTheme,
         onLanguage: widget.onLanguage,
         roomActive: controller?.room != null,
-        search: WebLiveSearch(
-          search: _search,
-          onOpen: _openSearch,
-          inPlay: {
-            for (final player in controller?.room?.players ?? const [])
-              if (player.generalId case final String id) id,
-          },
-        ),
+        search: _location.section == WebSection.home ? null : _liveSearch(),
         filters: switch (_location.section) {
           WebSection.generals => _generalsFilter,
           WebSection.library => _libraryFilter,
@@ -245,6 +242,17 @@ class _WorkspaceState extends State<_Workspace> {
       ),
     );
   }
+
+  Widget _liveSearch({bool home = false}) => WebLiveSearch(
+    key: _searchKey,
+    search: _search,
+    large: home,
+    onOpen: _openSearch,
+    inPlay: {
+      for (final player in widget.room?.room?.players ?? const [])
+        if (player.generalId case final String id) id,
+    },
+  );
 
   Widget _reader(WebLocation location, VoidCallback back) => WebReader(
     key: ValueKey((location.section, location.category, location.id)),
@@ -344,6 +352,7 @@ class _WorkspaceState extends State<_Workspace> {
     return switch (tab) {
       WebSection.home => WebHome(
         room: widget.room,
+        search: _location.section == tab ? _liveSearch(home: true) : null,
         onEntry: (category, id) => _entry(
           category == SearchCategory.generals
               ? WebSection.generals
@@ -353,6 +362,7 @@ class _WorkspaceState extends State<_Workspace> {
         ),
         onGenerals: () => _navigate(WebSection.generals),
         onLibrary: () => _navigate(WebSection.library),
+        onCodex: () => _navigate(WebSection.codex),
         onRoom: () => _navigate(WebSection.room),
         onJoin: () =>
             widget.navigate(const WebLocation(WebSection.room, joinRoom: true)),
