@@ -47,6 +47,8 @@ class _WebHomeState extends State<WebHome> {
   late Future<PinnedCards> _pins;
   late Future<RecentlyViewed> _recent;
   final _historyScroll = ScrollController();
+  final _historyKey = GlobalKey();
+  final _historyEdges = ValueNotifier((previous: false, next: false));
 
   @override
   void initState() {
@@ -64,6 +66,7 @@ class _WebHomeState extends State<WebHome> {
   @override
   void dispose() {
     _historyScroll.dispose();
+    _historyEdges.dispose();
     _pinsChanged.cancel();
     _recentChanged.cancel();
     super.dispose();
@@ -87,22 +90,19 @@ class _WebHomeState extends State<WebHome> {
                 children: [
                   _browse(narrow: narrow),
                   const SizedBox(height: 22),
-                  if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 7, child: _references()),
-                        if (widget.room != null) ...[
-                          const SizedBox(width: 20),
-                          Expanded(flex: 3, child: _session()),
-                        ],
-                      ],
-                    )
+                  if (wide && active)
+                    _withRoom(_historySection())
                   else ...[
-                    if (active) ...[_session(), const SizedBox(height: 16)],
-                    _references(),
+                    if (active) ...[_session(), const SizedBox(height: 22)],
+                    _historySection(),
+                  ],
+                  const SizedBox(height: 22),
+                  if (wide && !active && widget.room != null)
+                    _withRoom(_pinned())
+                  else ...[
+                    _pinned(),
                     if (!active && widget.room != null) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 22),
                       _session(),
                     ],
                   ],
@@ -113,6 +113,15 @@ class _WebHomeState extends State<WebHome> {
         ],
       );
     },
+  );
+
+  Widget _withRoom(Widget references) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(flex: 7, child: references),
+      const SizedBox(width: 28),
+      Expanded(flex: 3, child: _session()),
+    ],
   );
 
   Widget _browse({required bool narrow}) {
@@ -162,41 +171,42 @@ class _WebHomeState extends State<WebHome> {
   Widget _session() {
     final controller = widget.room!;
     final room = controller.room;
-    final colors = Theme.of(context).colorScheme;
-    final ink = WebTint.mint.ink(context);
-    return Material(
-      color: WebTint.mint.surface(context),
-      borderRadius: BorderRadius.circular(19),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final muted = colors.onSurfaceVariant;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.outlineVariant)),
+        gradient: room == null
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  colors.primary.withValues(alpha: .12),
+                  colors.primary.withValues(alpha: 0),
+                ],
+              ),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(15),
+        padding: EdgeInsets.fromLTRB(room == null ? 0 : 14, 13, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: colors.surface.withValues(alpha: .60),
-                  child: Icon(Icons.groups_outlined, size: 20, color: ink),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  context.tr('Room'),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(color: ink),
-                ),
+                Icon(Icons.groups_outlined, size: 21, color: colors.primary),
+                const SizedBox(width: 9),
+                Expanded(child: _heading('Room')),
               ],
             ),
             const SizedBox(height: 12),
             if (room == null)
-              Text(context.tr('No active room'), style: TextStyle(color: ink))
+              Text(context.tr('No active room'), style: TextStyle(color: muted))
             else ...[
               Text(
                 '${context.roomCode(room.roomCode)} · ${context.playerCount(room.players.length)}',
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(color: ink),
+                style: theme.textTheme.labelLarge?.copyWith(color: muted),
               ),
               const SizedBox(height: 9),
               FutureBuilder<List<GeneralCard>>(
@@ -248,10 +258,10 @@ class _WebHomeState extends State<WebHome> {
                   _roomAction(
                     'Open room',
                     widget.onRoom,
-                    icon: Icons.arrow_forward,
+                    primary: true,
                   )
                 else ...[
-                  _roomAction('Create room', widget.onRoom),
+                  _roomAction('Create room', widget.onRoom, primary: true),
                   _roomAction('Join room', widget.onJoin),
                 ],
               ],
@@ -265,23 +275,10 @@ class _WebHomeState extends State<WebHome> {
   Widget _roomAction(
     String label,
     VoidCallback onPressed, {
-    IconData? icon,
-  }) => TextButton(
-    onPressed: onPressed,
-    style: TextButton.styleFrom(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      foregroundColor: WebTint.mint.ink(context),
-      minimumSize: const Size(0, 38),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        WebLabel(label),
-        if (icon != null) ...[const SizedBox(width: 5), Icon(icon, size: 16)],
-      ],
-    ),
-  );
+    bool primary = false,
+  }) => primary
+      ? FilledButton(onPressed: onPressed, child: WebLabel(label))
+      : TextButton(onPressed: onPressed, child: WebLabel(label));
 
   Widget _roomSeat({
     required GeneralCard? general,
@@ -333,92 +330,150 @@ class _WebHomeState extends State<WebHome> {
     );
   }
 
-  Widget _references() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      FutureBuilder<RecentlyViewed>(
-        future: _recent,
-        builder: (context, snapshot) => _history(snapshot),
+  Widget _heading(String label) => Semantics(
+    header: true,
+    child: Text(
+      context.tr(label),
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+        letterSpacing: -.45,
       ),
-      FutureBuilder<PinnedCards>(
-        future: _pins,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => setState(() => _pins = _home.getPinnedCards()),
-                child: const WebLabel('Could not load references. Retry'),
+    ),
+  );
+
+  Widget _historySection() => FutureBuilder<RecentlyViewed>(
+    key: _historyKey,
+    future: _recent,
+    builder: (context, snapshot) => _history(snapshot),
+  );
+
+  Widget _pinned() => FutureBuilder<PinnedCards>(
+    future: _pins,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => setState(() => _pins = _home.getPinnedCards()),
+            child: const WebLabel('Could not load references. Retry'),
+          ),
+        );
+      }
+      final pins = snapshot.data;
+      if (pins == null || pins.isEmpty) return const SizedBox.shrink();
+      final cards = [
+        ...pins.generals.map(RecentlyViewedCard.fromGeneral),
+        ...pins.library.map(RecentlyViewedCard.fromLibrary),
+      ];
+      const spacing = 16.0;
+      return LayoutBuilder(
+        builder: (context, bounds) {
+          final width = bounds.maxWidth < 530
+              ? bounds.maxWidth
+              : (bounds.maxWidth - spacing) / 2;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _heading('Pinned'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: spacing,
+                runSpacing: 4,
+                children: [
+                  for (final card in cards)
+                    SizedBox(width: width, child: _pinnedRow(card)),
+                ],
               ),
-            );
-          }
-          final pins = snapshot.data;
-          if (pins == null || pins.isEmpty) return const SizedBox.shrink();
-          return Padding(
-            padding: const EdgeInsets.only(top: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.tr('Pinned'),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 9),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final card in [
-                      ...pins.generals.map(RecentlyViewedCard.fromGeneral),
-                      ...pins.library.map(RecentlyViewedCard.fromLibrary),
-                    ])
-                      SizedBox(width: 128, child: _collectionCard(card)),
-                  ],
-                ),
-              ],
-            ),
+            ],
           );
         },
-      ),
-    ],
+      );
+    },
   );
+
+  Widget _pinnedRow(RecentlyViewedCard card) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final muted = theme.textTheme.labelMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openReference(card),
+        child: Container(
+          height: MediaQuery.textScalerOf(context).scale(62),
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: SizedBox(
+                  width: 34,
+                  height: 47,
+                  child: WebArtwork(card.imagePath),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.name(card.nameEn, card.nameCn),
+                      style: theme.textTheme.titleSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _edition(card),
+                            style: muted,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (card.isGeneral) ...[
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: Text(
+                              card.id,
+                              style: muted,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right, size: 17, color: colors.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _history(AsyncSnapshot<RecentlyViewed> snapshot) => LayoutBuilder(
     builder: (context, constraints) {
       final theme = Theme.of(context);
       final cards = snapshot.data?.cards ?? [];
       final cardWidth = (constraints.maxWidth / 4.7).clamp(111.0, 150.0);
-      final hasOverflow =
-          cards.length * (cardWidth + 10) - 10 > constraints.maxWidth;
       final scale = MediaQuery.textScalerOf(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    context.tr('Recently viewed'),
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
-              ),
-              if (hasOverflow) ...[
-                IconButton.outlined(
-                  tooltip: context.tr('Previous recent cards'),
-                  onPressed: () => _scrollHistory(-cardWidth - 10),
-                  icon: const Icon(Icons.chevron_left, size: 18),
-                ),
-                IconButton.outlined(
-                  tooltip: context.tr('Next recent cards'),
-                  onPressed: () => _scrollHistory(cardWidth + 10),
-                  icon: const Icon(Icons.chevron_right, size: 18),
-                ),
-              ],
-            ],
-          ),
+          _heading('Recently viewed'),
           const SizedBox(height: 9),
           if (snapshot.hasError)
             Align(
@@ -449,32 +504,125 @@ class _WebHomeState extends State<WebHome> {
               label: context.tr('Recently viewed'),
               container: true,
               child: SizedBox(
-                height: cardWidth * 880 / 630 + scale.scale(68) + 17,
-                child: Scrollbar(
-                  controller: _historyScroll,
-                  thumbVisibility: hasOverflow,
-                  child: Listener(
-                    onPointerSignal: _wheelHistory,
-                    child: ListView.separated(
-                      key: const PageStorageKey('web-recent-cards'),
-                      controller: _historyScroll,
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.only(bottom: 12),
-                      itemCount: cards.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) => SizedBox(
-                        width: cardWidth,
-                        child: _collectionCard(cards[index], stretch: true),
-                      ),
-                    ),
-                  ),
-                ),
+                height: cardWidth * 880 / 630 + scale.scale(82) + 17,
+                child: _historyStrip(cards, cardWidth),
               ),
             ),
         ],
       );
     },
   );
+
+  Widget _historyStrip(
+    List<RecentlyViewedCard> cards,
+    double cardWidth,
+  ) => NotificationListener<ScrollMetricsNotification>(
+    onNotification: (notification) {
+      _updateHistoryEdges(notification.metrics);
+      return false;
+    },
+    child: NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        _updateHistoryEdges(notification.metrics);
+        return false;
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Listener(
+            onPointerSignal: _wheelHistory,
+            child: ListView.separated(
+              key: const PageStorageKey('web-recent-cards'),
+              controller: _historyScroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(bottom: 12),
+              itemCount: cards.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) => SizedBox(
+                width: cardWidth,
+                child: _collectionCard(cards[index]),
+              ),
+            ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: _historyEdges,
+            builder: (context, edges, _) => Stack(
+              fit: StackFit.expand,
+              children: [
+                if (edges.previous)
+                  _historyEdge(previous: true, cardWidth: cardWidth),
+                if (edges.next)
+                  _historyEdge(previous: false, cardWidth: cardWidth),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _updateHistoryEdges(ScrollMetrics metrics) {
+    final edges = (
+      previous: metrics.extentBefore > 1,
+      next: metrics.extentAfter > 1,
+    );
+    if (edges == _historyEdges.value) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_historyScroll.hasClients) return;
+      final position = _historyScroll.position;
+      _historyEdges.value = (
+        previous: position.extentBefore > 1,
+        next: position.extentAfter > 1,
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Widget _historyEdge({required bool previous, required double cardWidth}) {
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    return Positioned(
+      left: previous ? 0 : null,
+      right: previous ? null : 0,
+      top: 0,
+      bottom: 12,
+      width: 48,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: previous ? Alignment.centerLeft : Alignment.centerRight,
+                  end: previous ? Alignment.centerRight : Alignment.centerLeft,
+                  colors: [background, background.withValues(alpha: 0)],
+                ),
+              ),
+            ),
+          ),
+          Center(
+            child: Material(
+              color: background.withValues(alpha: .94),
+              borderRadius: BorderRadius.circular(8),
+              child: IconButton(
+                tooltip: context.tr(
+                  previous ? 'Previous recent cards' : 'Next recent cards',
+                ),
+                onPressed: () {
+                  if (!_historyScroll.hasClients) return;
+                  final page = _historyScroll.position.viewportDimension;
+                  final stride = cardWidth + 10;
+                  final delta = page > stride ? page - stride : page;
+                  _scrollHistory(previous ? -delta : delta);
+                },
+                icon: Icon(previous ? Icons.chevron_left : Icons.chevron_right),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _wheelHistory(PointerSignalEvent event) {
     if (event is! PointerScrollEvent ||
@@ -511,7 +659,20 @@ class _WebHomeState extends State<WebHome> {
     }
   }
 
-  Widget _collectionCard(RecentlyViewedCard card, {bool stretch = false}) {
+  void _openReference(RecentlyViewedCard card) => widget.onEntry(
+    card.isGeneral ? SearchCategory.generals : SearchCategory.cards,
+    card.id,
+  );
+
+  String _edition(RecentlyViewedCard card) => switch (card.general) {
+    final general? => context.name(
+      general.expansion.labelEn,
+      general.expansion.labelCn,
+    ),
+    null => context.name(card.libraryCard!.categoryEn, card.libraryCard!.categoryCn),
+  };
+
+  Widget _collectionCard(RecentlyViewedCard card) {
     final theme = Theme.of(context);
     final general = card.general;
     final accent = general != null
@@ -519,12 +680,6 @@ class _WebHomeState extends State<WebHome> {
         : AppTheme.categoryColor(
             card.libraryCard!.categoryEn,
             theme.brightness == Brightness.dark,
-          );
-    final edition = general != null
-        ? context.name(general.expansion.labelEn, general.expansion.labelCn)
-        : context.name(
-            card.libraryCard!.categoryEn,
-            card.libraryCard!.categoryCn,
           );
     return Material(
       color: theme.colorScheme.surface,
@@ -534,10 +689,7 @@ class _WebHomeState extends State<WebHome> {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => widget.onEntry(
-          card.isGeneral ? SearchCategory.generals : SearchCategory.cards,
-          card.id,
-        ),
+        onTap: () => _openReference(card),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -548,7 +700,7 @@ class _WebHomeState extends State<WebHome> {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 5, 8, 2),
               child: Text(
-                edition,
+                _edition(card),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall,
@@ -563,7 +715,7 @@ class _WebHomeState extends State<WebHome> {
                 style: theme.textTheme.titleSmall,
               ),
             ),
-            if (stretch) const Spacer() else const SizedBox(height: 7),
+            const Spacer(),
             if (general != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
