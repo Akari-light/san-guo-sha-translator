@@ -724,7 +724,7 @@ class _WebCatalogState extends State<WebCatalog> {
     final inset = (width - cell * columns - gap * (columns - 1)) / 2;
     final artworkHeight = cell * 880 / 630;
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final extent = artworkHeight + (_generals ? 102 : 87) * scale.clamp(1, 3);
+    final extent = artworkHeight + (_generals ? 70 : 87) * scale.clamp(1, 3);
     _adjustScroll(
       columns: columns,
       stride: extent + gap,
@@ -941,7 +941,7 @@ class _GalleryTile extends StatelessWidget {
                     ),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+                    padding: EdgeInsets.fromLTRB(10, 7, 10, general ? 6 : 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -958,7 +958,7 @@ class _GalleryTile extends StatelessWidget {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
+                              Flexible(
                                 child: Padding(
                                   padding: const EdgeInsets.only(top: 3),
                                   child: Text(
@@ -970,7 +970,7 @@ class _GalleryTile extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 8),
                               Tooltip(
                                 message: expansionName!,
                                 excludeFromSemantics: true,
@@ -1011,24 +1011,20 @@ class _GalleryTile extends StatelessWidget {
                             style: nameStyle,
                           ),
                         ],
-                        const Spacer(),
-                        Row(
-                          children: [
-                            if (general)
-                              Expanded(
-                                child: Text(
-                                  context.chinese
-                                      ? context.tr(item.group)
-                                      : item.chinese,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall,
-                                ),
+                        if (general) ...[
+                          const Spacer(),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              item.id,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                height: 1.1,
                               ),
-                            if (general)
-                              Text(item.id, style: theme.textTheme.labelSmall),
-                          ],
-                        ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
