@@ -77,76 +77,85 @@ class _WebRoomState extends State<WebRoom> {
         Align(
           alignment: Alignment.topLeft,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  context.tr(join ? 'Join a room' : 'Play together'),
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 7),
-                const WebLabel(
-                  'Share the generals in play with everyone at the table.',
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: _name,
-                  maxLength: 40,
-                  textInputAction: join
-                      ? TextInputAction.next
-                      : TextInputAction.done,
-                  decoration: InputDecoration(
-                    labelText: context.tr('Display name'),
-                  ),
-                  onSubmitted: !join && !controller.busy
-                      ? (_) => _create(controller)
-                      : null,
-                ),
-                if (join) ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _invite,
-                    decoration: InputDecoration(
-                      labelText: context.tr('Invite link'),
-                    ),
-                    onSubmitted: controller.busy
-                        ? null
-                        : (_) => _join(controller),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+            constraints: const BoxConstraints(maxWidth: 505),
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              shape: RoundedRectangleBorder(
+                side: BorderSide(color: Theme.of(context).dividerColor),
+                borderRadius: BorderRadius.circular(19),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(19),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    FilledButton(
-                      onPressed: controller.busy
-                          ? null
-                          : () =>
-                                join ? _join(controller) : _create(controller),
-                      child: Text(
-                        context.tr(join ? 'Join room' : 'Create room'),
-                      ),
+                    Text(
+                      context.tr(join ? 'Join a room' : 'Create a room'),
+                      style: Theme.of(context).textTheme.headlineMedium,
                     ),
-                    TextButton(
-                      onPressed: controller.busy
-                          ? null
-                          : () => setState(() {
-                              _showJoin = !join;
-                              if (join) _invite.clear();
-                              controller.clearError();
-                            }),
-                      child: Text(
-                        context.tr(
-                          join ? 'Create a room instead' : 'Use an invite link',
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _name,
+                      maxLength: 40,
+                      textInputAction: join
+                          ? TextInputAction.next
+                          : TextInputAction.done,
+                      decoration: InputDecoration(
+                        labelText: context.tr('Display name'),
+                      ),
+                      onSubmitted: !join && !controller.busy
+                          ? (_) => _create(controller)
+                          : null,
+                    ),
+                    if (join) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _invite,
+                        decoration: InputDecoration(
+                          labelText: context.tr('Invite link'),
                         ),
+                        onSubmitted: controller.busy
+                            ? null
+                            : (_) => _join(controller),
                       ),
+                    ],
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton(
+                          onPressed: controller.busy
+                              ? null
+                              : () => join
+                                    ? _join(controller)
+                                    : _create(controller),
+                          child: Text(
+                            context.tr(join ? 'Join room' : 'Create room'),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: controller.busy
+                              ? null
+                              : () => setState(() {
+                                  _showJoin = !join;
+                                  if (join) _invite.clear();
+                                  controller.clearError();
+                                }),
+                          child: Text(
+                            context.tr(
+                              join
+                                  ? 'Create a room instead'
+                                  : 'Use an invite link',
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    ..._status(controller),
                   ],
                 ),
-                ..._status(controller),
-              ],
+              ),
             ),
           ),
         ),
@@ -165,9 +174,18 @@ class _WebRoomState extends State<WebRoom> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        WebPaneTitle(
-          context.roomCode(room.roomCode),
-          subtitle: context.playerCount(room.players.length),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 15, 14, 11),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: WebTint.mint.surface(context),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: WebPaneTitle(
+              context.roomCode(room.roomCode),
+              subtitle: context.playerCount(room.players.length),
+            ),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -223,45 +241,60 @@ class _WebRoomState extends State<WebRoom> {
                   general.id: general,
               };
               return ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
                 itemCount: room.players.length,
-                separatorBuilder: (_, _) =>
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                separatorBuilder: (_, _) => const SizedBox(height: 6),
                 itemBuilder: (context, index) {
                   final player = room.orderedPlayers[index];
                   final general = byId[player.generalId];
-                  return ListTile(
-                    selected:
-                        general != null && widget.selectedId == general.id,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 6,
+                  final selected =
+                      general != null && widget.selectedId == general.id;
+                  final colors = Theme.of(context).colorScheme;
+                  final radius = BorderRadius.circular(11);
+                  return Material(
+                    color: selected
+                        ? WebTint.mint.surface(context)
+                        : colors.surface,
+                    borderRadius: radius,
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(borderRadius: radius),
+                      selectedColor: WebTint.mint.ink(context),
+                      selected: selected,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 6,
+                      ),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: SizedBox(
+                          width: 38,
+                          height: 48,
+                          child: WebArtwork(
+                            (byId[player.skinId] ?? general)?.imagePath,
+                          ),
+                        ),
+                      ),
+                      title: Text(player.displayName),
+                      subtitle: Text(
+                        [
+                          if (general != null)
+                            context.name(general.nameEn, general.nameCn)
+                          else if (player.generalId != null)
+                            player.generalId!
+                          else
+                            context.tr('Choosing a general'),
+                          if (player.playerId == room.coordinatorPlayerId)
+                            context.tr('Coordinator'),
+                          context.tr(player.presence.name),
+                        ].join(' · '),
+                      ),
+                      trailing: general == null
+                          ? null
+                          : const Icon(Icons.chevron_right),
+                      onTap: general == null
+                          ? null
+                          : () => widget.onOpen(general.id),
                     ),
-                    leading: SizedBox(
-                      width: 38,
-                      height: 48,
-                      child: WebArtwork(general?.imagePath),
-                    ),
-                    title: Text(player.displayName),
-                    subtitle: Text(
-                      [
-                        if (general != null)
-                          context.name(general.nameEn, general.nameCn)
-                        else if (player.generalId != null)
-                          player.generalId!
-                        else
-                          context.tr('Choosing a general'),
-                        if (player.playerId == room.coordinatorPlayerId)
-                          context.tr('Coordinator'),
-                        context.tr(player.presence.name),
-                      ].join(' · '),
-                    ),
-                    trailing: general == null
-                        ? null
-                        : const Icon(Icons.chevron_right),
-                    onTap: general == null
-                        ? null
-                        : () => widget.onOpen(general.id),
                   );
                 },
               );

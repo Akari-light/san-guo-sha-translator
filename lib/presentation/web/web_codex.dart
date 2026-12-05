@@ -6,6 +6,7 @@ import '../../features/codex/data/repository/codex_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import 'web_language.dart';
 import 'web_search.dart';
+import 'web_style.dart';
 
 typedef WebCodexJump = ({CodexEntryDTO rule, bool chapterOnly});
 
@@ -132,7 +133,7 @@ class _WebCodexState extends State<WebCodex> {
           children: [
             Text(
               context.tr('Codex'),
-              style: Theme.of(context).textTheme.headlineSmall,
+              style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 13),
             WebSearchField(
@@ -191,6 +192,7 @@ class _WebCodexState extends State<WebCodex> {
                     child: Semantics(
                       selected: _chapter == item.key,
                       child: InkWell(
+                        borderRadius: BorderRadius.circular(9),
                         onTap: () => _browse(item.key, null),
                         child: Container(
                           alignment: Alignment.center,
@@ -200,14 +202,10 @@ class _WebCodexState extends State<WebCodex> {
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                width: 3,
-                                color: _chapter == item.key
-                                    ? theme.colorScheme.primary
-                                    : Colors.transparent,
-                              ),
-                            ),
+                            color: _chapter == item.key
+                                ? theme.colorScheme.primaryContainer
+                                : null,
+                            borderRadius: BorderRadius.circular(9),
                           ),
                           child: Text(
                             context.tr(item.value),
@@ -242,7 +240,7 @@ class _WebCodexState extends State<WebCodex> {
                       DecoratedBox(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(12),
-                          color: theme.colorScheme.surfaceContainerHighest,
+                          color: WebTint.lavender.surface(context),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(11, 9, 11, 8),
@@ -354,11 +352,15 @@ class _WebCodexState extends State<WebCodex> {
       child: ListView.builder(
         key: const PageStorageKey('codex-search-results'),
         controller: _search.scroll,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         itemCount: _search.results.length,
         itemExtent: WebSearchController.rowHeight,
         itemBuilder: (context, i) {
           final result = _search.results[i];
           return ListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
             leading: _number(result.detail),
             title: Text(context.name(result.english, result.chinese)),
             trailing: const Icon(Icons.chevron_right),

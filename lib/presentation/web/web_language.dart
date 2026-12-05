@@ -158,6 +158,7 @@ const _chinese = {
   'Display name': '显示名称',
   'Invite link': '邀请链接',
   'Join room': '加入房间',
+  'Create a room': '创建房间',
   'Create room': '创建房间',
   'Create a room instead': '改为创建房间',
   'Use an invite link': '使用邀请链接',
