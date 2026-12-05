@@ -30,6 +30,7 @@ class WebLabel extends StatelessWidget {
 
 const _chinese = {
   'Card lookup': '卡牌查询',
+  'Enter a card name, skill, or ID.': '输入卡牌名称、技能或编号。',
   'Previous recent cards': '上一组最近查看',
   'Next recent cards': '下一组最近查看',
   'Open a card and it will appear here.': '打开卡牌后，它便会显示在这里。',

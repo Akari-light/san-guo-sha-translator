@@ -86,31 +86,18 @@ class _WebReaderState extends State<WebReader> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
+              if (widget.onBack != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: widget.onBack,
+                      icon: const Icon(Icons.arrow_back, size: 17),
+                      label: const WebLabel('Back'),
+                    ),
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    if (widget.onBack != null)
-                      TextButton.icon(
-                        onPressed: widget.onBack,
-                        icon: const Icon(Icons.arrow_back, size: 18),
-                        label: const WebLabel('Back'),
-                      ),
-                    const Spacer(),
-                    if (entry is GeneralCard || entry is LibraryDTO)
-                      _PinButton(
-                        id: widget.location.id!,
-                        type: entry is GeneralCard
-                            ? PinType.general
-                            : PinType.library,
-                      ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
               Expanded(
                 child: switch (snapshot.connectionState) {
                   ConnectionState.waiting => const Center(
@@ -127,23 +114,7 @@ class _WebReaderState extends State<WebReader> {
                   _ when entry == null => const Center(
                     child: WebLabel('Reference unavailable.'),
                   ),
-                  _ => Scrollbar(
-                    controller: _scroll,
-                    child: ListView(
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(22, 22, 22, 32),
-                      children: [
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: entry is CodexEntryDTO ? 676 : 1280,
-                            ),
-                            child: SelectionArea(child: _content(entry)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _ => _readEntry(entry),
                 },
               ),
             ],
@@ -153,15 +124,101 @@ class _WebReaderState extends State<WebReader> {
     );
   }
 
-  Widget _content(Object? entry) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: switch (entry) {
-      GeneralCard general => [_general(general)],
-      LibraryDTO card => [_card(card)],
-      CodexEntryDTO rule => _rule(rule),
-      _ => const [],
+  Widget _readEntry(Object entry) => LayoutBuilder(
+    builder: (context, size) {
+      final theme = Theme.of(context);
+      final roomOrCodex =
+          widget.location.section == WebSection.room ||
+          widget.location.section == WebSection.codex;
+      final gutter = size.maxWidth < 650 ? 15.0 : 24.0;
+      final artwork = switch (entry) {
+        GeneralCard card => (
+          card.imagePath,
+          _text(card.nameEn, card.nameCn),
+          card.id,
+        ),
+        LibraryDTO card => (
+          card.imagePath,
+          _text(card.nameEn, card.nameCn),
+          card.id,
+        ),
+        _ => null,
+      };
+      final keepPortraitVisible =
+          artwork != null && size.maxWidth >= 850 && size.maxHeight >= 320;
+      final portraitWidth = (size.maxWidth * .26).clamp(204.0, 320.0);
+      final artworkWidth = (size.maxHeight - 86) * 630 / 880;
+      return Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: roomOrCodex ? 980 : 1390),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (keepPortraitVisible) ...[
+                  SizedBox(
+                    width: portraitWidth > artworkWidth
+                        ? artworkWidth
+                        : portraitWidth,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 13),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _portrait(artwork.$1, artwork.$2),
+                          const SizedBox(height: 9),
+                          Divider(height: 1, color: theme.dividerColor),
+                          const SizedBox(height: 5),
+                          Text(
+                            artwork.$3,
+                            style: theme.textTheme.labelSmall,
+                            textAlign: TextAlign.end,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 24),
+                ],
+                Expanded(
+                  child: Scrollbar(
+                    controller: _scroll,
+                    child: ListView(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(0, 13, 0, 24),
+                      children: [
+                        SelectionArea(
+                          child: _content(
+                            entry,
+                            pinnedPortrait: keepPortraitVisible,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     },
   );
+
+  Widget _content(Object entry, {required bool pinnedPortrait}) =>
+      switch (entry) {
+        GeneralCard general => _general(
+          general,
+          pinnedPortrait: pinnedPortrait,
+        ),
+        LibraryDTO card => _card(card, pinnedPortrait: pinnedPortrait),
+        CodexEntryDTO rule => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _rule(rule),
+        ),
+        _ => const SizedBox.shrink(),
+      };
 
   String _text(String en, String cn) =>
       _chinese && cn.isNotEmpty || en.isEmpty ? cn : en;
@@ -521,40 +578,45 @@ class _WebReaderState extends State<WebReader> {
     );
   }
 
-  Widget _general(GeneralCard card) => _cardLayout(
-    en: card.nameEn,
-    cn: card.nameCn,
-    image: card.imagePath,
-    id: card.id,
-    accent: AppTheme.factionColor(card.faction),
-    tint: switch (card.faction) {
-      'Shu' => WebTint.peach,
-      'Wu' => WebTint.mint,
-      'God' => WebTint.amber,
-      _ => WebTint.lavender,
-    },
-    metadata: [
-      _text(card.expansion.labelEn, card.expansion.labelCn),
-      _text(card.faction, card.factionCn),
-      if (card.health > 0)
-        _chinese ? '${card.health} 点体力' : '${card.health} HP',
-    ],
-    tools: _readerTools(card),
-    heading: _chinese ? '技能' : 'Skills & abilities',
-    paragraphs: [
-      for (final (index, _) in card.skills.indexed) _skill(card, index),
-    ],
-    tail: [
-      if (card.referenceTokens.isNotEmpty) ...[
-        _heading(context.tr('Tokens')),
-        for (final token in card.referenceTokens)
-          Text(_text(token['name_en'] ?? '', token['name_cn'] ?? '')),
-      ],
-      ..._faq(card.faq),
-    ],
-  );
+  Widget _general(GeneralCard card, {required bool pinnedPortrait}) =>
+      _cardLayout(
+        pinnedPortrait: pinnedPortrait,
+        pinType: PinType.general,
+        en: card.nameEn,
+        cn: card.nameCn,
+        image: card.imagePath,
+        id: card.id,
+        accent: AppTheme.factionColor(card.faction),
+        tint: switch (card.faction) {
+          'Shu' => WebTint.peach,
+          'Wu' => WebTint.mint,
+          'God' => WebTint.amber,
+          _ => WebTint.lavender,
+        },
+        metadata: [
+          _text(card.expansion.labelEn, card.expansion.labelCn),
+          _text(card.faction, card.factionCn),
+          if (card.health > 0)
+            _chinese ? '${card.health} 点体力' : '${card.health} HP',
+        ],
+        tools: _readerTools(card),
+        heading: _chinese ? '技能' : 'Skills & abilities',
+        paragraphs: [
+          for (final (index, _) in card.skills.indexed) _skill(card, index),
+        ],
+        tail: [
+          if (card.referenceTokens.isNotEmpty) ...[
+            _heading(context.tr('Tokens')),
+            for (final token in card.referenceTokens)
+              Text(_text(token['name_en'] ?? '', token['name_cn'] ?? '')),
+          ],
+          ..._faq(card.faq),
+        ],
+      );
 
   Widget _cardLayout({
+    required bool pinnedPortrait,
+    required PinType pinType,
     required String en,
     required String cn,
     required String image,
@@ -570,37 +632,14 @@ class _WebReaderState extends State<WebReader> {
     builder: (context, constraints) {
       final theme = Theme.of(context);
       final width = constraints.maxWidth;
-      final wide = width >= 760;
-      final sideTerms = width >= 1030;
-      final artworkWidth = wide
-          ? (width * .27).clamp(208, 330).toDouble()
-          : 84.0;
+      final wide = pinnedPortrait;
+      final sideTerms = width >= 680;
       final colors = theme.colorScheme;
       final inlineTopicIndex = (widget.location.skillIndex ?? 0).clamp(
         0,
         paragraphs.isEmpty ? 0 : paragraphs.length - 1,
       );
-      final art = SizedBox(
-        width: artworkWidth,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _portrait(image, _text(en, cn)),
-            if (wide) ...[
-              const SizedBox(height: 12),
-              Divider(height: 2, thickness: 2, color: accent),
-              const SizedBox(height: 7),
-              Text(
-                id,
-                textAlign: TextAlign.end,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontFamily: 'monospace',
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
+      final art = SizedBox(width: 82, child: _portrait(image, _text(en, cn)));
       final identity = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -705,6 +744,7 @@ class _WebReaderState extends State<WebReader> {
               onSelected: (value) => setState(() => _bilingual = value),
               label: Text(_chinese ? '双语' : 'Bilingual'),
             ),
+            _PinButton(id: id, type: pinType),
           ],
         ),
       );
@@ -754,16 +794,7 @@ class _WebReaderState extends State<WebReader> {
             reading,
         ],
       );
-      return wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                art,
-                const SizedBox(width: 32),
-                Expanded(child: content),
-              ],
-            )
-          : content;
+      return content;
     },
   );
 
@@ -955,35 +986,55 @@ class _WebReaderState extends State<WebReader> {
                   .toList();
               Widget heading(int index) {
                 final edition = editionsInView[index];
-                return Row(
-                  children: [
-                    SizedBox(
-                      width: 49,
-                      height: 68,
-                      child: WebArtwork(edition.imagePath),
+                final tint = index == 0 ? WebTint.lavender : WebTint.peach;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tint.surface(context),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 52,
+                            height: 72,
+                            child: WebArtwork(edition.imagePath),
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _text(edition.nameEn, edition.nameCn),
+                                style: theme.textTheme.titleLarge,
+                              ),
+                              Text(
+                                '${_text(edition.expansion.labelEn, edition.expansion.labelCn)} · ${edition.id} · ${edition.health} HP',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: tint.ink(context),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => update(
+                                  () => changing = changing == index
+                                      ? null
+                                      : index,
+                                ),
+                                child: Text(
+                                  _chinese ? '更换版本' : 'Change edition',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _text(edition.nameEn, edition.nameCn),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          Text(
-                            '${_text(edition.expansion.labelEn, edition.expansion.labelCn)} · ${edition.id} · ${edition.health} HP',
-                          ),
-                          TextButton(
-                            onPressed: () => update(
-                              () => changing = changing == index ? null : index,
-                            ),
-                            child: Text(_chinese ? '更换版本' : 'Change edition'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 );
               }
 
@@ -1001,7 +1052,10 @@ class _WebReaderState extends State<WebReader> {
                   leading: BackButton(
                     onPressed: () => Navigator.pop(dialogContext),
                   ),
-                  title: Text(_chinese ? '对比版本' : 'Compare editions'),
+                  title: Text(
+                    _chinese ? '对比版本' : 'Compare editions',
+                    style: theme.textTheme.headlineSmall,
+                  ),
                 ),
                 body: Center(
                   child: ConstrainedBox(
@@ -1042,6 +1096,14 @@ class _WebReaderState extends State<WebReader> {
                             child: SelectionArea(
                               child: ListView(
                                 children: [
+                                  if (changing != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: Text(
+                                        _chinese ? '选择版本' : 'Choose an edition',
+                                        style: theme.textTheme.titleMedium,
+                                      ),
+                                    ),
                                   if (changing case final column?)
                                     _editionPicker(
                                       editions,
@@ -1207,7 +1269,9 @@ class _WebReaderState extends State<WebReader> {
     },
   );
 
-  Widget _card(LibraryDTO card) => _cardLayout(
+  Widget _card(LibraryDTO card, {required bool pinnedPortrait}) => _cardLayout(
+    pinnedPortrait: pinnedPortrait,
+    pinType: PinType.library,
     en: card.nameEn,
     cn: card.nameCn,
     id: card.id,

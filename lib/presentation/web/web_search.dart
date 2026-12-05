@@ -298,13 +298,13 @@ class WebLiveSearchState extends State<WebLiveSearch> {
       final hint = _search.failed
           ? 'Could not load search'
           : _search.field.text.trim().isEmpty
-          ? 'Search cards, generals, skills, and rules'
+          ? 'Enter a card name, skill, or ID.'
           : 'No results';
       return Material(
-        elevation: 8,
+        elevation: 6,
         color: colors.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: colors.outlineVariant),
         ),
         clipBehavior: Clip.antiAlias,
@@ -321,6 +321,9 @@ class WebLiveSearchState extends State<WebLiveSearch> {
                       padding: const EdgeInsets.only(right: 5),
                       child: ChoiceChip(
                         label: Text(context.tr(category?.label ?? 'All')),
+                        shape: const StadiumBorder(),
+                        showCheckmark: false,
+                        side: BorderSide(color: colors.outlineVariant),
                         selected: category == null
                             ? _search.scope.isEmpty
                             : _search.scope.contains(category),
@@ -369,32 +372,73 @@ class WebLiveSearchState extends State<WebLiveSearch> {
                       entry.detail,
                       entry.detailChinese,
                     );
-                    return ListTile(
-                      selected: index == _search.cursor,
-                      selectedTileColor: colors.primaryContainer,
-                      leading: entry.image == null
-                          ? const Icon(Icons.menu_book_outlined)
-                          : SizedBox(
-                              width: 35,
-                              height: 49,
-                              child: WebArtwork(entry.image),
-                            ),
-                      title: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    final tint = switch (entry.category) {
+                      SearchCategory.generals => WebTint.lavender,
+                      SearchCategory.cards => WebTint.peach,
+                      SearchCategory.skills => WebTint.amber,
+                      SearchCategory.rules => WebTint.mint,
+                    };
+                    final icon = switch (entry.category) {
+                      SearchCategory.generals => Icons.person_outline,
+                      SearchCategory.cards => Icons.style_outlined,
+                      SearchCategory.skills => Icons.bolt_outlined,
+                      SearchCategory.rules => Icons.menu_book_outlined,
+                    };
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
                       ),
-                      subtitle: Text(
-                        [
-                          owner,
-                          edition,
-                          detail,
-                        ].where((v) => v.isNotEmpty).toSet().join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        selected: index == _search.cursor,
+                        selectedTileColor: colors.primaryContainer,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                        ),
+                        minLeadingWidth: 38,
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            entry.image == null ? 20 : 6,
+                          ),
+                          child: SizedBox(
+                            width: 36,
+                            height: 46,
+                            child: entry.image == null
+                                ? ColoredBox(
+                                    color: tint.surface(context),
+                                    child: Icon(
+                                      icon,
+                                      size: 17,
+                                      color: tint.ink(context),
+                                    ),
+                                  )
+                                : WebArtwork(entry.image),
+                          ),
+                        ),
+                        title: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          [
+                            owner,
+                            edition,
+                            detail,
+                          ].where((v) => v.isNotEmpty).toSet().join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Icon(
+                          Icons.arrow_forward,
+                          size: 16,
+                          color: colors.primary,
+                        ),
+                        onTap: () => _open(entry),
                       ),
-                      trailing: const Icon(Icons.arrow_outward, size: 16),
-                      onTap: () => _open(entry),
                     );
                   },
                 ),
