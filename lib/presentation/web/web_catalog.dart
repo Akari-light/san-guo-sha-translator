@@ -19,7 +19,7 @@ typedef _GalleryItem = ({
   String chinese,
   String image,
   String group,
-  String? detail,
+  Expansion? expansion,
 });
 
 typedef _GridGeometry = ({int columns, double stride, double start});
@@ -162,10 +162,7 @@ class _WebCatalogState extends State<WebCatalog> {
             chinese: card.nameCn,
             image: card.imagePath,
             group: card.faction,
-            detail: context.name(
-              card.expansion.labelEn,
-              card.expansion.labelCn,
-            ),
+            expansion: card.expansion,
           ),
       ];
     }
@@ -184,7 +181,7 @@ class _WebCatalogState extends State<WebCatalog> {
           chinese: card.nameCn,
           image: card.imagePath,
           group: card.categoryEn,
-          detail: card.categoryEn,
+          expansion: null,
         ),
     ];
   }
@@ -734,6 +731,14 @@ class _GalleryTile extends StatelessWidget {
     final colors = theme.colorScheme;
     final name = context.name(item.english, item.chinese);
     final caption = general || !context.chinese;
+    final expansion = item.expansion;
+    final expansionName = expansion == null
+        ? null
+        : context.name(expansion.labelEn, expansion.labelCn);
+    final nameStyle = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w700,
+      height: 1.13,
+    );
     return Semantics(
       label: caption ? null : name,
       selected: selected,
@@ -789,24 +794,67 @@ class _GalleryTile extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          context.tr(item.detail ?? item.group),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            letterSpacing: .5,
+                        if (!general)
+                          Text(
+                            context.tr(item.group),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              letterSpacing: .5,
+                            ),
                           ),
-                        ),
-                        if (caption) ...[
+                        if (expansion != null)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Tooltip(
+                                message: expansionName!,
+                                excludeFromSemantics: true,
+                                child: ExcludeSemantics(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: colors.primaryContainer,
+                                      border: Border.all(
+                                        color: colors.primary.withValues(alpha: .55),
+                                      ),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      child: Text(
+                                        expansion.badge,
+                                        style: theme.textTheme.labelSmall?.copyWith(
+                                          color: colors.onPrimaryContainer,
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.1,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: Text(
+                                  name,
+                                  semanticsLabel: '$name, $expansionName',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: nameStyle,
+                                ),
+                              ),
+                            ],
+                          )
+                        else if (caption) ...[
                           const SizedBox(height: 4),
                           Text(
                             name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              height: 1.13,
-                            ),
+                            style: nameStyle,
                           ),
                         ],
                         const Spacer(),
