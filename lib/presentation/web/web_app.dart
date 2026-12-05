@@ -233,7 +233,7 @@ class _WorkspaceState extends State<_Workspace> {
         onTheme: widget.onTheme,
         onLanguage: widget.onLanguage,
         roomActive: controller?.room != null,
-        search: _location.section == WebSection.home ? null : _liveSearch(),
+        search: _liveSearch(home: _location.section == WebSection.home),
         child: _content(),
       ),
     );
@@ -428,7 +428,6 @@ class _WorkspaceState extends State<_Workspace> {
     return switch (tab) {
       WebSection.home => WebHome(
         room: widget.room,
-        search: _location.section == tab ? _liveSearch(home: true) : null,
         onEntry: (category, id) => _entry(
           category == SearchCategory.generals
               ? WebSection.generals

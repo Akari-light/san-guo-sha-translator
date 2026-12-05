@@ -10,6 +10,7 @@ import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import 'web_language.dart';
+import 'web_navigation.dart';
 import 'web_style.dart';
 
 class WebHome extends StatefulWidget {
@@ -23,7 +24,6 @@ class WebHome extends StatefulWidget {
     required this.onRoom,
     required this.onJoin,
     required this.onInPlay,
-    this.search,
   });
 
   final GameSessionController? room;
@@ -34,7 +34,6 @@ class WebHome extends StatefulWidget {
   final VoidCallback onRoom;
   final VoidCallback onJoin;
   final ValueChanged<String> onInPlay;
-  final Widget? search;
 
   @override
   State<WebHome> createState() => _WebHomeState();
@@ -76,31 +75,16 @@ class _WebHomeState extends State<WebHome> {
       final wide = size.maxWidth >= 828;
       final narrow = size.maxWidth < 650;
       final active = widget.room?.room != null;
-      final theme = Theme.of(context);
-      final gutter = narrow ? 16.0 : 42.0;
+      final gutter = WebFrame.homeGutter(size.maxWidth);
       return ListView(
-        padding: EdgeInsets.fromLTRB(gutter, narrow ? 16 : 28, gutter, 34),
+        padding: EdgeInsets.fromLTRB(gutter, narrow ? 14 : 22, gutter, 34),
         children: [
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1390),
+              constraints: const BoxConstraints(maxWidth: WebFrame.homeMaxWidth),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      context.tr('Card lookup'),
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        fontSize: narrow ? 33 : 52,
-                      ),
-                    ),
-                  ),
-                  if (widget.search case final search?) ...[
-                    const SizedBox(height: 14),
-                    search,
-                  ],
-                  const SizedBox(height: 20),
                   _browse(narrow: narrow),
                   const SizedBox(height: 22),
                   if (wide)
@@ -152,7 +136,8 @@ class _WebHomeState extends State<WebHome> {
     final codex = _BrowseLink(
       title: 'Find a rule',
       icon: Icons.menu_book_outlined,
-      tint: WebTint.mint,
+      tint: WebTint.lavender,
+      rulebook: true,
       compact: narrow,
       onTap: widget.onCodex,
     );
@@ -610,6 +595,7 @@ class _BrowseLink extends StatelessWidget {
     this.artworkAlignment = Alignment.center,
     this.artworkQuarterTurns = 0,
     this.compact = false,
+    this.rulebook = false,
   });
 
   final String title;
@@ -620,6 +606,7 @@ class _BrowseLink extends StatelessWidget {
   final Alignment artworkAlignment;
   final int artworkQuarterTurns;
   final bool compact;
+  final bool rulebook;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -653,7 +640,7 @@ class _BrowseLink extends StatelessWidget {
                           Colors.black54,
                           Colors.black,
                         ],
-                        stops: [0, .38, .78],
+                        stops: [0, .46, .86],
                       ).createShader(rect),
                       child: RotatedBox(
                         quarterTurns: artworkQuarterTurns,
@@ -665,21 +652,12 @@ class _BrowseLink extends StatelessWidget {
                       ),
                     ),
                   )
-                else
-                  Positioned(
-                    right: -19,
-                    bottom: -32,
+                else if (rulebook)
+                  Positioned.fill(
+                    left: size.maxWidth * .36,
                     child: IgnorePointer(
-                      child: Container(
-                        width: 108,
-                        height: 108,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: ink.withValues(alpha: .10),
-                            width: 15,
-                          ),
-                        ),
+                      child: CustomPaint(
+                        painter: _RulebookPainter(theme.colorScheme.primary),
                       ),
                     ),
                   ),
@@ -733,4 +711,72 @@ class _BrowseLink extends StatelessWidget {
       Icon(Icons.arrow_forward, color: ink, size: 15),
     ],
   );
+}
+
+class _RulebookPainter extends CustomPainter {
+  const _RulebookPainter(this.ink);
+
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final spread = Size(156, 82);
+    final scale = (size.height / 92).clamp(.58, 1.35);
+    canvas.save();
+    canvas.translate(size.width * .60, size.height * .59);
+    canvas.scale(scale);
+    canvas.rotate(-.12);
+    canvas.translate(-spread.width / 2, -spread.height / 2);
+    final bounds = Offset.zero & spread;
+
+    for (var layer = 3; layer >= 0; layer--) {
+      final step = layer * 4.0;
+      final book = Path()
+        ..moveTo(step, 12 + step)
+        ..quadraticBezierTo(37, -3 + step, 78, 16 + step)
+        ..quadraticBezierTo(117, -3 + step, 156 - step, 12 + step)
+        ..lineTo(156 - step, 66 + step)
+        ..quadraticBezierTo(116, 52 + step, 78, 74 + step)
+        ..quadraticBezierTo(37, 52 + step, step, 66 + step)
+        ..close();
+      canvas.drawPath(
+        book,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [ink.withValues(alpha: 0), ink.withValues(alpha: .26 - layer * .035)],
+            stops: const [.05, .75],
+          ).createShader(bounds),
+      );
+      canvas.drawPath(
+        book,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..shader = LinearGradient(
+            colors: [ink.withValues(alpha: 0), ink.withValues(alpha: .65)],
+          ).createShader(bounds),
+      );
+    }
+    final details = Paint()
+      ..color = ink.withValues(alpha: .50)
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.25;
+    canvas.drawLine(const Offset(78, 17), const Offset(78, 74), details);
+    for (var i = 0; i < 4; i++) {
+      final y = 26 + i * 8.0;
+      canvas.drawLine(Offset(91, y), Offset(i == 3 ? 119 : 143, y - 5), details);
+    }
+    final ribbon = Path()
+      ..moveTo(123, 8)
+      ..lineTo(135, 8)
+      ..lineTo(135, 41)
+      ..lineTo(129, 37)
+      ..lineTo(123, 42)
+      ..close();
+    canvas.drawPath(ribbon, Paint()..color = ink.withValues(alpha: .83));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_RulebookPainter oldDelegate) => ink != oldDelegate.ink;
 }

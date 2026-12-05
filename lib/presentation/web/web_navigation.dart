@@ -189,6 +189,8 @@ class WebFrame extends StatelessWidget {
   ];
   static const sidebarWidth = 208.0;
   static const railWidth = 72.0;
+  static const homeMaxWidth = 1390.0;
+  static double homeGutter(double width) => width < 650 ? 16 : 42;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -273,80 +275,41 @@ class WebFrame extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Material(
-                    color: colors.surface,
-                    child: SafeArea(
-                      bottom: false,
-                      child: SizedBox(
-                        height: narrow ? 56 : 67,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: narrow ? 10 : 24,
-                          ),
-                          child: Row(
-                            children: [
-                              if (narrow) ...[
-                                const _BrandMark(),
-                                const SizedBox(width: 10),
-                              ],
-                              Expanded(
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 720,
-                                    ),
-                                    child:
-                                        search ??
-                                        Text(
-                                          context.tr(section.label),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleSmall
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                        ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              WebLanguageToggle(onPressed: onLanguage),
-                              ExcludeSemantics(
-                                child: Text(
-                                  '|',
-                                  style: TextStyle(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              WebAppearance(mode: mode, onTheme: onTheme),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  _header(narrow: narrow, colors: colors),
                   const Divider(height: 1),
                   Expanded(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(.2, -1),
-                          radius: .82,
-                          colors: [
-                            Color.alphaBlend(
-                              WebTint.lavender
-                                  .surface(context)
-                                  .withValues(alpha: .26),
-                              Theme.of(context).scaffoldBackgroundColor,
+                    child: section == WebSection.home
+                        ? Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _homeWash(
+                                const Color(0x285c5aaf),
+                                const Alignment(-.75, -1),
+                              ),
+                              _homeWash(
+                                const Color(0x22bf795e),
+                                const Alignment(.64, -.85),
+                              ),
+                              child,
+                            ],
+                          )
+                        : DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: RadialGradient(
+                                center: const Alignment(.2, -1),
+                                radius: .82,
+                                colors: [
+                                  Color.alphaBlend(
+                                    WebTint.lavender.surface(context)
+                                        .withValues(alpha: .26),
+                                    Theme.of(context).scaffoldBackgroundColor,
+                                  ),
+                                  Theme.of(context).scaffoldBackgroundColor,
+                                ],
+                              ),
                             ),
-                            Theme.of(context).scaffoldBackgroundColor,
-                          ],
-                        ),
-                      ),
-                      child: child,
-                    ),
+                            child: child,
+                          ),
                   ),
                 ],
               ),
@@ -355,6 +318,91 @@ class WebFrame extends StatelessWidget {
         ),
       );
     },
+  );
+
+  Widget _header({required bool narrow, required ColorScheme colors}) {
+    final home = section == WebSection.home && search != null;
+    final barHeight = narrow ? 56.0 : 67.0;
+    return Material(
+      color: colors.surface,
+      child: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, size) {
+            final inset = ((size.maxWidth - homeMaxWidth) / 2)
+                .clamp(homeGutter(size.maxWidth), double.infinity);
+            return SizedBox(
+              height: barHeight + (home && narrow ? 62 : 0),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: narrow ? 10 : 24,
+                    right: narrow ? 10 : 24,
+                    height: barHeight,
+                    child: Row(
+                      children: [
+                        if (narrow) ...[
+                          const _BrandMark(),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 720),
+                              child: !home
+                                  ? search ?? WebLabel(section.label)
+                                  : narrow
+                                  ? WebLabel(section.label)
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        WebLanguageToggle(onPressed: onLanguage),
+                        ExcludeSemantics(
+                          child: Text(
+                            '|',
+                            style: TextStyle(color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                        WebAppearance(mode: mode, onTheme: onTheme),
+                      ],
+                    ),
+                  ),
+                  if (home)
+                    Positioned(
+                      top: narrow ? barHeight + 2 : 8,
+                      left: narrow ? 16 : inset,
+                      right: narrow ? 16 : inset.clamp(132.0, double.infinity),
+                      child: search!,
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _homeWash(Color color, Alignment center) => Positioned(
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 430,
+    child: IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: center,
+            radius: 1.1,
+            colors: [color, color.withValues(alpha: 0)],
+          ),
+        ),
+      ),
+    ),
   );
 }
 
