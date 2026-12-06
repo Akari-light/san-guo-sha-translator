@@ -485,7 +485,7 @@ class _WorkspaceState extends State<_Workspace> {
       ),
       WebSection.codex => WebCodex(
         jump: _codexJump,
-        selectedId: selected,
+        selectedId: tab == _location.section ? _location.id : null,
         onOpen: (id) => _entry(tab, id),
       ),
       WebSection.room => WebRoom(

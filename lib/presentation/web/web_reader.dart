@@ -578,137 +578,6 @@ class _WebReaderState extends State<WebReader> {
     }
   }
 
-  Widget _header(
-    String en,
-    String cn,
-    List<String> meta, {
-    String? image,
-    String? id,
-    Color? accent,
-  }) => LayoutBuilder(
-    builder: (context, size) {
-      final theme = Theme.of(context);
-      final colors = theme.colorScheme;
-      final width = size.maxWidth >= 490 ? 106.0 : 76.0;
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: Color.alphaBlend(
-            (accent ?? colors.primary).withValues(alpha: .065),
-            colors.surface,
-          ),
-          border: Border.all(color: colors.outlineVariant),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(size.maxWidth >= 490 ? 16 : 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (image != null) ...[
-                SizedBox(
-                  width: width,
-                  height: width * 880 / 630,
-                  child: Tooltip(
-                    message: context.tr('View full artwork'),
-                    child: Material(
-                      clipBehavior: Clip.antiAlias,
-                      borderRadius: BorderRadius.circular(8),
-                      child: InkWell(
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (context) =>
-                              _ArtworkViewer(path: image, title: _text(en, cn)),
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            WebArtwork(image, alignment: Alignment.center),
-                            const Positioned(
-                              right: 4,
-                              bottom: 4,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Colors.black87,
-                                  borderRadius: BorderRadius.all(
-                                    Radius.circular(5),
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: EdgeInsets.all(5),
-                                  child: Icon(
-                                    Icons.open_in_full,
-                                    size: 13,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 15),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (id != null) _tag(id),
-                    if (id != null) const SizedBox(height: 6),
-                    Semantics(
-                      header: true,
-                      label: _text(en, cn),
-                      excludeSemantics: true,
-                      child: Text(
-                        _text(en, cn),
-                        style:
-                            (size.maxWidth >= 490
-                                    ? theme.textTheme.headlineMedium
-                                    : theme.textTheme.headlineSmall)
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.12,
-                                ),
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    Wrap(
-                      spacing: 9,
-                      runSpacing: 3,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        for (final item in meta.where(
-                          (value) => value.isNotEmpty,
-                        ))
-                          Text(item, style: theme.textTheme.labelMedium),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-
-  Widget _tag(String text, [BuildContext? styleContext]) {
-    final theme = Theme.of(styleContext ?? context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        child: Text(text, style: theme.textTheme.labelSmall),
-      ),
-    );
-  }
-
   Widget _general(GeneralCard card, {required bool pinnedPortrait}) =>
       _cardLayout(
         pinnedPortrait: pinnedPortrait,
@@ -1502,57 +1371,159 @@ class _WebReaderState extends State<WebReader> {
     ],
   ];
 
-  List<Widget> _rule(CodexEntryDTO entry) => [
-    if (widget.onRuleIndex != null)
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
+  List<Widget> _rule(CodexEntryDTO entry) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
+    final accent = AppTheme.codexChapterAccent(entry.chapter, dark);
+    final title = _text(
+      entry.termEn.isEmpty ? entry.sectionTitleEn : entry.termEn,
+      entry.termCn.isEmpty ? entry.sectionTitleCn : entry.termCn,
+    );
+    final timeline = entry.id == 'flow_3_1_turn_flow';
+    final definition = _text(entry.definitionEn, entry.definitionCn);
+    return [
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 9, 16, 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            colors: [
+              Color.alphaBlend(accent.withValues(alpha: .12), colors.surface),
+              theme.scaffoldBackgroundColor,
+            ],
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextButton(
-              onPressed: () => widget.onRuleIndex!(entry, true),
-              child: Text(context.chapterName(entry.chapter)),
-            ),
-            const Icon(Icons.chevron_right, size: 15),
-            TextButton(
-              onPressed: () => widget.onRuleIndex!(entry, false),
+            if (widget.onRuleIndex != null)
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: () => widget.onRuleIndex!(entry, true),
+                    child: Text(context.chapterName(entry.chapter)),
+                  ),
+                  const Icon(Icons.chevron_right, size: 15),
+                  TextButton(
+                    onPressed: () => widget.onRuleIndex!(entry, false),
+                    child: Text(
+                      '${entry.sectionNum} ${_text(entry.sectionTitleEn, entry.sectionTitleCn)}',
+                      textAlign: TextAlign.start,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(entry.sectionNum, style: theme.textTheme.labelLarge),
+            Semantics(
+              header: true,
               child: Text(
-                '${entry.sectionNum} ${_text(entry.sectionTitleEn, entry.sectionTitleCn)}',
+                title,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  height: 1.12,
+                ),
               ),
             ),
+            if (definition.isNotEmpty) ...[
+              const SizedBox(height: 11),
+              _body(definition, references: true),
+            ],
           ],
         ),
       ),
-    _header(
-      entry.termEn.isEmpty ? entry.sectionTitleEn : entry.termEn,
-      entry.termCn.isEmpty ? entry.sectionTitleCn : entry.termCn,
-      [entry.sectionNum],
-    ),
-    const SizedBox(height: 18),
-    if (_text(entry.definitionEn, entry.definitionCn).isNotEmpty)
-      _body(_text(entry.definitionEn, entry.definitionCn)),
-    for (final block in entry.rules)
-      CodexRuleBlockWidget(
-        block: block,
-        chapter: entry.chapter,
-        showChinese: _chinese,
-        isDark: Theme.of(context).brightness == Brightness.dark,
-      ),
-    for (final row in entry.roleDistribution) ...[
-      _heading(_chinese ? '${row.players} 人' : '${row.players} players'),
-      for (final option in row.options)
-        _body(
-          _chinese
-              ? '主公 ${option.lord} · 忠臣 ${option.loyalist} · 反贼 ${option.rebel} · 内奸 ${option.spy}'
-              : 'Lord ${option.lord} · Loyalist ${option.loyalist} · Rebel ${option.rebel} · Spy ${option.spy}',
+      const SizedBox(height: 15),
+      if (entry.roleDistribution.isNotEmpty) _roleDistribution(entry),
+      for (final block in entry.rules)
+        Container(
+          padding: const EdgeInsets.fromLTRB(13, 9, 6, 2),
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              start: BorderSide(
+                color: timeline ? accent.withValues(alpha: .58) : colors.outlineVariant,
+                width: timeline ? 2 : 1,
+              ),
+              bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: .5)),
+            ),
+          ),
+          child: CodexRuleBlockWidget(
+            block: block,
+            chapter: entry.chapter,
+            showChinese: _chinese,
+            isDark: dark,
+            readingStyle: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
+            examplesLabel: _chinese ? '示例' : 'Examples',
+          ),
         ),
-    ],
-    for (final role in entry.roles) ...[
-      _heading(_text(role.roleEn, role.roleCn)),
-      _body(_text(role.goalEn, role.goalCn)),
-      if (role.hasTips) _body(_text(role.tipsEn, role.tipsCn)),
-    ],
-  ];
+      for (final role in entry.roles) ...[
+        _heading(_text(role.roleEn, role.roleCn)),
+        _body(_text(role.goalEn, role.goalCn)),
+        if (role.hasTips) _body(_text(role.tipsEn, role.tipsCn)),
+      ],
+    ];
+  }
+
+  Widget _roleDistribution(CodexEntryDTO entry) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Widget cell(String text, {bool heading = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: heading
+            ? theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w800)
+            : theme.textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Table(
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          border: TableBorder(
+            horizontalInside: BorderSide(color: colors.outlineVariant),
+          ),
+          children: [
+            TableRow(
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(
+                  const Color(0xFFC08E3A).withValues(alpha: .15),
+                  colors.surface,
+                ),
+              ),
+              children: [
+                for (final label in _chinese
+                    ? const ['人数', '主公', '忠臣', '反贼', '内奸']
+                    : const ['Players', 'Lord', 'Loyalist', 'Rebel', 'Spy'])
+                  cell(label, heading: true),
+              ],
+            ),
+            for (final (i, group) in entry.roleDistribution.indexed)
+              for (final (j, option) in group.options.indexed)
+                TableRow(
+                  decoration: BoxDecoration(
+                    color: i.isEven ? colors.surface : colors.surfaceContainer,
+                  ),
+                  children: [
+                    cell(j == 0 ? '${group.players}' : ''),
+                    cell('${option.lord}'),
+                    cell('${option.loyalist}'),
+                    cell('${option.rebel}'),
+                    cell('${option.spy}'),
+                  ],
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
 }
 
 class _ArtworkViewer extends StatefulWidget {

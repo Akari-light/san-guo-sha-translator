@@ -30,6 +30,9 @@ class CodexRuleBlockWidget extends StatelessWidget {
   /// The callback receives the original CN bracket text and the active language.
   final SegmentTapCallback? onSegmentTap;
 
+  final TextStyle? readingStyle;
+  final String? examplesLabel;
+
   const CodexRuleBlockWidget({
     super.key,
     required this.block,
@@ -37,6 +40,8 @@ class CodexRuleBlockWidget extends StatelessWidget {
     required this.showChinese,
     required this.isDark,
     this.onSegmentTap,
+    this.readingStyle,
+    this.examplesLabel,
   });
 
   @override
@@ -47,28 +52,36 @@ class CodexRuleBlockWidget extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _blockBody(),
-          if (block.examples.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6, left: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: block.examples
-                    .map(
-                      (ex) => _ExampleTile(
-                        ex: ex,
-                        depth: 0,
-                        showChinese: showChinese,
-                        isDark: isDark,
-                        onSegmentTap: onSegmentTap,
-                      ),
-                    )
-                    .toList(),
-              ),
+          if (block.examples.isNotEmpty && examplesLabel == null) _examples(),
+          if (examplesLabel case final String label when block.examples.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: Text(label, style: Theme.of(context).textTheme.labelLarge),
+              children: [_examples()],
             ),
         ],
       ),
     );
   }
+
+  Widget _examples() => Padding(
+    padding: const EdgeInsets.only(top: 6, left: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final example in block.examples)
+          _ExampleTile(
+            ex: example,
+            depth: 0,
+            showChinese: showChinese,
+            isDark: isDark,
+            onSegmentTap: onSegmentTap,
+          ),
+      ],
+    ),
+  );
 
   Widget _blockBody() {
     switch (block.type) {
@@ -79,6 +92,7 @@ class CodexRuleBlockWidget extends StatelessWidget {
           showChinese: showChinese,
           isDark: isDark,
           onSegmentTap: onSegmentTap,
+          readingStyle: readingStyle,
         );
       case CodexRuleBlockType.note:
         return _NoteBlock(
@@ -87,6 +101,7 @@ class CodexRuleBlockWidget extends StatelessWidget {
           showChinese: showChinese,
           isDark: isDark,
           onSegmentTap: onSegmentTap,
+          readingStyle: readingStyle,
         );
       case CodexRuleBlockType.caution:
         return _CautionBlock(
@@ -95,6 +110,7 @@ class CodexRuleBlockWidget extends StatelessWidget {
           showChinese: showChinese,
           isDark: isDark,
           onSegmentTap: onSegmentTap,
+          readingStyle: readingStyle,
         );
     }
   }
@@ -270,6 +286,7 @@ class _RuleBlock extends StatelessWidget {
   final bool showChinese;
   final bool isDark;
   final SegmentTapCallback? onSegmentTap;
+  final TextStyle? readingStyle;
 
   const _RuleBlock({
     required this.block,
@@ -277,11 +294,12 @@ class _RuleBlock extends StatelessWidget {
     required this.showChinese,
     required this.isDark,
     this.onSegmentTap,
+    this.readingStyle,
   });
 
   @override
   Widget build(BuildContext context) {
-    final baseStyle = TextStyle(
+    final baseStyle = readingStyle ?? TextStyle(
       fontSize: 13,
       height: 1.65,
       color: AppTheme.codexDefinition(isDark),
@@ -297,6 +315,7 @@ class _RuleBlock extends StatelessWidget {
       showChinese: showChinese,
       onSegmentTap: onSegmentTap,
     );
+    if (readingStyle != null) return Text.rich(span);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -320,6 +339,7 @@ class _NoteBlock extends StatelessWidget {
   final bool showChinese;
   final bool isDark;
   final SegmentTapCallback? onSegmentTap;
+  final TextStyle? readingStyle;
 
   const _NoteBlock({
     required this.block,
@@ -327,11 +347,12 @@ class _NoteBlock extends StatelessWidget {
     required this.showChinese,
     required this.isDark,
     this.onSegmentTap,
+    this.readingStyle,
   });
 
   @override
   Widget build(BuildContext context) {
-    final baseStyle = TextStyle(
+    final baseStyle = readingStyle ?? TextStyle(
       fontSize: 12,
       height: 1.65,
       color: AppTheme.codexNoteText(isDark),
@@ -370,6 +391,7 @@ class _CautionBlock extends StatelessWidget {
   final bool showChinese;
   final bool isDark;
   final SegmentTapCallback? onSegmentTap;
+  final TextStyle? readingStyle;
 
   const _CautionBlock({
     required this.block,
@@ -377,11 +399,12 @@ class _CautionBlock extends StatelessWidget {
     required this.showChinese,
     required this.isDark,
     this.onSegmentTap,
+    this.readingStyle,
   });
 
   @override
   Widget build(BuildContext context) {
-    final baseStyle = TextStyle(
+    final baseStyle = readingStyle ?? TextStyle(
       fontSize: 12,
       height: 1.65,
       color: AppTheme.codexCautionText(isDark),

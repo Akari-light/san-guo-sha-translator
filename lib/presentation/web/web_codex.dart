@@ -6,7 +6,6 @@ import '../../features/codex/data/repository/codex_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
 import 'web_language.dart';
 import 'web_search.dart';
-import 'web_style.dart';
 
 typedef WebCodexJump = ({CodexEntryDTO rule, bool chapterOnly});
 
@@ -84,15 +83,6 @@ class _WebCodexState extends State<WebCodex> {
       target.rule.chapter,
       target.chapterOnly ? null : _sectionOf(target.rule),
     );
-  }
-
-  void _openRule(CodexEntryDTO rule) {
-    final section = _sectionOf(rule);
-    if (_search.field.text.isEmpty &&
-        (_chapter != rule.chapter || _section != section)) {
-      _browse(rule.chapter, section);
-    }
-    widget.onOpen(rule.id);
   }
 
   @override
@@ -192,9 +182,9 @@ class _WebCodexState extends State<WebCodex> {
                           ),
                           decoration: BoxDecoration(
                             color: _chapter == item.key
-                                ? theme.colorScheme.primaryContainer
+                                ? AppTheme.codexNumBg(item.key, theme.brightness == Brightness.dark)
                                 : null,
-                            borderRadius: BorderRadius.circular(9),
+                            borderRadius: BorderRadius.circular(18),
                           ),
                           child: Text(
                             context.tr(item.value),
@@ -225,45 +215,18 @@ class _WebCodexState extends State<WebCodex> {
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 22),
                 children: [
                   if (section == null) ...[
-                    if (_chapter == 'setup')
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          color: WebTint.lavender.surface(context),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(11, 9, 11, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.fromLTRB(7, 3, 7, 3),
-                                child: WebLabel('Quick links'),
-                              ),
-                              for (final id in _quickLinks)
-                                if (byId[id] case final rule?)
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: TextButton(
-                                      onPressed: () => _openRule(rule),
-                                      child: Text(
-                                        context.name(
-                                          rule.termEn.isEmpty
-                                              ? rule.sectionTitleEn
-                                              : rule.termEn,
-                                          rule.termCn.isEmpty
-                                              ? rule.sectionTitleCn
-                                              : rule.termCn,
-                                        ),
-                                        textAlign: TextAlign.start,
-                                      ),
-                                    ),
-                                  ),
-                            ],
-                          ),
+                    _featuredRules(byId),
+                    const SizedBox(height: 18),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          context.chapterName(_chapter),
+                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ),
-                    const SizedBox(height: 12),
+                    ),
                     for (final entry in sections.entries)
                       if (entry.value.length == 1)
                         _ruleTile(entry.value.single)
@@ -314,6 +277,64 @@ class _WebCodexState extends State<WebCodex> {
     },
   );
 
+  Widget _featuredRules(Map<String, CodexEntryDTO> byId) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    const icons = [Icons.schedule, Icons.account_tree_outlined, Icons.groups_outlined];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              const Color(0xFFC08E3A).withValues(alpha: .16),
+              theme.colorScheme.surface,
+            ),
+            theme.colorScheme.surface,
+          ],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(9, 11, 9, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(9, 0, 9, 4),
+              child: Text(
+                context.tr('Quick links'),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: dark ? const Color(0xFFD4B895) : const Color(0xFF70501C),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            for (final (i, id) in _quickLinks.indexed)
+              if (byId[id] case final rule?)
+                ListTile(
+                  minTileHeight: 46,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 9),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  leading: Icon(
+                    icons[i],
+                    size: 20,
+                    color: AppTheme.codexChapterAccent(rule.chapter, dark),
+                  ),
+                  title: Text(
+                    context.name(rule.termEn, rule.termCn),
+                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  trailing: const Icon(Icons.arrow_outward, size: 15),
+                  onTap: () => widget.onOpen(rule.id),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _searchRules() {
     if (_search.loading) {
       return const Center(child: CircularProgressIndicator());
@@ -345,6 +366,11 @@ class _WebCodexState extends State<WebCodex> {
             ),
             leading: _number(result.detail),
             title: Text(context.name(result.english, result.chinese)),
+            subtitle: Text(
+              context.chinese ? result.english : result.chinese,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             trailing: const Icon(Icons.chevron_right),
             selected:
                 result.id == widget.selectedId ||
@@ -367,7 +393,7 @@ class _WebCodexState extends State<WebCodex> {
       trailing: const Icon(Icons.chevron_right),
       selected: rule.id == widget.selectedId,
       selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
-      onTap: () => _openRule(rule),
+      onTap: () => widget.onOpen(rule.id),
     );
   }
 
