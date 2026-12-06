@@ -886,11 +886,12 @@ class _WebReaderState extends State<WebReader> {
           final subtitle = card.nameEn;
           return DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
+              gradient: RadialGradient(
+                center: const Alignment(-.36, -.28),
+                radius: .31,
                 colors: [
-                  Color.alphaBlend(faction.withValues(alpha: .10), colors.surface),
-                  theme.scaffoldBackgroundColor,
+                  faction.withValues(alpha: .17),
+                  faction.withValues(alpha: 0),
                 ],
               ),
             ),
@@ -968,7 +969,7 @@ class _WebReaderState extends State<WebReader> {
                       if (_editions.length > 1)
                         Semantics(
                           expanded: _showEditions,
-                          child: OutlinedButton.icon(
+                          child: TextButton.icon(
                             onPressed: () => setState(() => _showEditions = !_showEditions),
                             icon: Icon(
                               _showEditions ? Icons.expand_less : Icons.expand_more,
@@ -1139,20 +1140,18 @@ class _WebReaderState extends State<WebReader> {
                 _skill(general, index),
             const Divider(height: 25),
           ] else if (paragraphs.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.fromLTRB(18, 17, 18, 9),
+            DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: LinearGradient(
-                  colors: [
-                    Color.alphaBlend(accent.withValues(alpha: .11), colors.surface),
-                    colors.surface,
-                  ],
+                border: BorderDirectional(
+                  start: BorderSide(color: accent.withValues(alpha: .5), width: 2),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: paragraphs,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 14, top: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: paragraphs,
+                ),
               ),
             ),
           if (general == null) ..._faq(faq),
@@ -1176,16 +1175,13 @@ class _WebReaderState extends State<WebReader> {
           else ...[
             DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                gradient: LinearGradient(
+                gradient: RadialGradient(
+                  center: const Alignment(-.36, -.28),
+                  radius: .31,
                   colors: [
-                    Color.alphaBlend(
-                      tint.ink(context).withValues(alpha: .095),
-                      tint.surface(context),
-                    ),
-                    theme.scaffoldBackgroundColor,
+                    tint.ink(context).withValues(alpha: .14),
+                    tint.ink(context).withValues(alpha: 0),
                   ],
-                  stops: const [0, .94],
                 ),
               ),
               child: Padding(
@@ -1291,61 +1287,45 @@ class _WebReaderState extends State<WebReader> {
   Widget _editionChoices(GeneralCard card) => LayoutBuilder(
     builder: (context, size) {
       final theme = Theme.of(context);
-      final colors = theme.colorScheme;
-      const gap = 8.0;
-      const padding = 10.0;
+      const gap = 18.0;
       final columns = size.maxWidth >= 540 ? 2 : 1;
-      final itemWidth = (size.maxWidth - 2 * padding - gap * (columns - 1)) / columns;
+      final itemWidth = (size.maxWidth - gap * (columns - 1)) / columns;
       return Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(padding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.only(top: 10, bottom: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Divider(height: 1),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: gap,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 5),
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          _chinese ? '切换版本' : 'Switch edition',
-                          style: theme.textTheme.titleSmall,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _compareEditions(card, _editions),
-                      icon: const Icon(Icons.compare_arrows, size: 18),
-                      label: Text(_chinese ? '对比版本' : 'Compare editions'),
-                    ),
-                  ],
+                Semantics(
+                  header: true,
+                  child: Text(
+                    _chinese ? '切换版本' : 'Switch edition',
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final edition in _editions)
-                      SizedBox(
-                        width: itemWidth,
-                        child: _editionOption(edition, active: edition.id == card.id),
-                      ),
-                  ],
+                TextButton.icon(
+                  onPressed: () => _compareEditions(card, _editions),
+                  icon: const Icon(Icons.compare_arrows, size: 18),
+                  label: Text(_chinese ? '对比版本' : 'Compare editions'),
                 ),
               ],
             ),
-          ),
+            Wrap(
+              spacing: gap,
+              children: [
+                for (final edition in _editions)
+                  SizedBox(
+                    width: itemWidth,
+                    child: _editionOption(edition, active: edition.id == card.id),
+                  ),
+              ],
+            ),
+          ],
         ),
       );
     },
@@ -1362,72 +1342,74 @@ class _WebReaderState extends State<WebReader> {
       button: true,
       selected: active,
       child: Material(
-        color: active
-            ? Color.alphaBlend(colors.primary.withValues(alpha: .10), colors.surface)
-            : colors.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(11),
-          side: BorderSide(
-            color: active ? colors.primary.withValues(alpha: .55) : colors.outlineVariant,
+        type: MaterialType.transparency,
+        child: Ink(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: .55)),
+            ),
+
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            setState(() => _showEditions = false);
-            if (!active) widget.onEdition?.call(edition.id);
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    width: 40,
-                    height: 54,
-                    child: WebArtwork(edition.imagePath, fit: BoxFit.cover),
+          child: InkWell(
+            onTap: () {
+              setState(() => _showEditions = false);
+              if (!active) widget.onEdition?.call(edition.id);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+              child: Row(
+                children: [
+                  ClipOval(
+                    child: SizedBox.square(
+                      dimension: 43,
+                      child: WebArtwork(
+                        edition.imagePath,
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(0, -.50),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _text(edition.expansion.labelEn, edition.expansion.labelCn),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        edition.id,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (skills.isNotEmpty)
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          skills,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                          _text(edition.expansion.labelEn, edition.expansion.labelCn),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: active ? colors.primary : null,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                    ],
+                        Text(
+                          edition.id,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        if (skills.isNotEmpty)
+                          Text(
+                            skills,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                if (active) ...[
-                  const SizedBox(width: 6),
-                  Tooltip(
-                    message: _chinese ? '当前版本' : 'Current edition',
-                    excludeFromSemantics: true,
-                    child: Icon(Icons.check_circle_outline, color: colors.primary, size: 18),
-                  ),
+                  if (active) ...[
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: _chinese ? '当前版本' : 'Current edition',
+                      excludeFromSemantics: true,
+                      child: Icon(Icons.check_circle_outline, color: colors.primary, size: 18),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1520,25 +1502,16 @@ class _WebReaderState extends State<WebReader> {
       accent.withValues(alpha: theme.brightness == Brightness.dark ? .80 : .40),
       colors.onSurface,
     );
-    const outerRadius = BorderRadius.all(Radius.circular(18));
-    const innerShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(17)),
-    );
-    return Container(
+    return Material(
       key: _skillKeys.putIfAbsent(index, GlobalKey.new),
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: EdgeInsets.all(selected ? 2 : 1),
-      decoration: BoxDecoration(
-        borderRadius: outerRadius,
-        gradient: LinearGradient(
-          colors: [selected ? colors.primary : accent, colors.outlineVariant],
-          stops: const [0, .85],
+      type: MaterialType.transparency,
+      child: Ink(
+        decoration: BoxDecoration(
+          border: BorderDirectional(
+            start: selected ? BorderSide(color: colors.primary, width: 2) : BorderSide.none,
+            bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: .65)),
+          ),
         ),
-      ),
-      child: Material(
-        shape: innerShape,
-        clipBehavior: Clip.antiAlias,
-        color: colors.surface,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1621,7 +1594,7 @@ class _WebReaderState extends State<WebReader> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Divider(height: 13),
+                    const SizedBox(height: 2),
                     _playableText(
                       _text(skill.descriptionEn, skill.descriptionCn),
                       general: card,

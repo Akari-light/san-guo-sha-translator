@@ -273,31 +273,26 @@ class WebFrame extends StatelessWidget {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
+                                    Badge(
+                                      isLabelVisible: item == WebSection.room &&
+                                          roomActive,
+                                      child: Icon(
+                                        item.icon,
+                                        size: 21,
                                         color: section == item
-                                            ? colors.primaryContainer
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 15,
-                                          vertical: 4,
-                                        ),
-                                        child: Badge(
-                                          isLabelVisible:
-                                              item == WebSection.room &&
-                                              roomActive,
-                                          child: Icon(item.icon, size: 21),
-                                        ),
+                                            ? colors.primary
+                                            : colors.onSurfaceVariant,
                                       ),
                                     ),
+                                    const SizedBox(height: 4),
                                     Text(
                                       context.tr(item.label),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.labelSmall,
+                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                        color: section == item
+                                            ? colors.primary
+                                            : colors.onSurfaceVariant,
+                                        fontWeight: section == item ? FontWeight.w700 : null,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -591,8 +586,28 @@ class _Navigation extends StatelessWidget {
                           ),
                           dense: true,
                           minTileHeight: 45,
-                          leading: Icon(item.icon, size: 20),
-                          title: Text(context.tr(item.label)),
+                          leading: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: section == item
+                                      ? colors.primary
+                                      : Colors.transparent,
+                                ),
+                                child: const SizedBox.square(dimension: 5),
+                              ),
+                              const SizedBox(width: 10),
+                              Icon(item.icon, size: 20),
+                            ],
+                          ),
+                          title: Text(
+                            context.tr(item.label),
+                            style: section == item
+                                ? const TextStyle(fontWeight: FontWeight.w700)
+                                : null,
+                          ),
                           trailing: item == WebSection.room && roomActive
                               ? Icon(
                                   Icons.circle,
@@ -602,8 +617,7 @@ class _Navigation extends StatelessWidget {
                                 )
                               : null,
                           selected: section == item,
-                          selectedColor: colors.onPrimaryContainer,
-                          selectedTileColor: colors.primaryContainer,
+                          selectedColor: colors.primary,
                           onTap: () => onNavigate(item),
                         )
                       : IconButton(
@@ -612,8 +626,9 @@ class _Navigation extends StatelessWidget {
                               : context.tr(item.label),
                           isSelected: section == item,
                           style: IconButton.styleFrom(
+                            shape: const CircleBorder(),
                             backgroundColor: section == item
-                                ? colors.primaryContainer
+                                ? colors.primary.withValues(alpha: .12)
                                 : null,
                           ),
                           onPressed: () => onNavigate(item),
