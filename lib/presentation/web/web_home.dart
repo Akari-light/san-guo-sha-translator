@@ -135,16 +135,37 @@ class _WebHomeState extends State<WebHome> {
       title: 'Browse generals',
       icon: Icons.person_outline,
       tint: WebTint.lavender,
-      artwork: 'assets/images/web_general_banner.webp',
-      artworkAlignment: const Alignment(.45, -.15),
+      artwork: const WebArtwork(
+        'assets/images/web_general_banner.webp',
+        fit: BoxFit.cover,
+        alignment: Alignment(.45, -.15),
+      ),
       onTap: widget.onGenerals,
     );
     final library = _BrowseLink(
       title: 'Browse cards',
       icon: Icons.style_outlined,
       tint: WebTint.peach,
-      artwork: 'assets/images/library/basic_kill.webp',
-      artworkAlignment: const Alignment(0, -.8),
+      artwork: const FittedBox(
+        fit: BoxFit.cover,
+        alignment: Alignment(0, -.18),
+        clipBehavior: Clip.hardEdge,
+        // Crop out the printed title before fitting the artwork to the banner.
+        child: ClipRect(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: .7,
+            child: SizedBox(
+              width: 630,
+              height: 880,
+              child: WebArtwork(
+                'assets/images/library/basic_kill.webp',
+                fit: BoxFit.fill,
+              ),
+            ),
+          ),
+        ),
+      ),
       onTap: widget.onLibrary,
     );
     final codex = _BrowseLink(
@@ -797,7 +818,6 @@ class _BrowseLink extends StatelessWidget {
     required this.tint,
     required this.onTap,
     this.artwork,
-    this.artworkAlignment = Alignment.center,
     this.compact = false,
     this.rulebook = false,
   });
@@ -806,8 +826,7 @@ class _BrowseLink extends StatelessWidget {
   final IconData icon;
   final WebTint tint;
   final VoidCallback onTap;
-  final String? artwork;
-  final Alignment artworkAlignment;
+  final Widget? artwork;
   final bool compact;
   final bool rulebook;
 
@@ -832,7 +851,7 @@ class _BrowseLink extends StatelessWidget {
             onTap: onTap,
             child: Stack(
               children: [
-                if (artwork case final image?)
+                if (artwork case final artwork?)
                   Positioned.fill(
                     left: size.maxWidth * .34,
                     child: ShaderMask(
@@ -845,11 +864,7 @@ class _BrowseLink extends StatelessWidget {
                         ],
                         stops: [0, .46, .86],
                       ).createShader(rect),
-                      child: WebArtwork(
-                        image,
-                        fit: BoxFit.cover,
-                        alignment: artworkAlignment,
-                      ),
+                      child: artwork,
                     ),
                   )
                 else if (rulebook)
