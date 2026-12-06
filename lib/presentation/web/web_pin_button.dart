@@ -70,10 +70,11 @@ class _WebPinButtonState extends State<WebPinButton> {
   }
 
   Widget _icon(IconData icon, {bool filled = false}) {
-    if (widget.artworkLabel == null) return Icon(icon);
+    if (!filled && widget.artworkLabel == null) return Icon(icon);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0x99191919),
+        color: filled ? const Color(0xfff0bc62) : const Color(0x99191919),
+        border: filled ? Border.all(color: Colors.black38) : null,
         borderRadius: BorderRadius.circular(6),
       ),
       child: SizedBox.square(
@@ -82,7 +83,7 @@ class _WebPinButtonState extends State<WebPinButton> {
           child: Icon(
             icon,
             size: 15,
-            color: filled ? const Color(0xffd6e8f6) : Colors.white,
+            color: filled ? const Color(0xff2e2115) : Colors.white,
           ),
         ),
       ),
