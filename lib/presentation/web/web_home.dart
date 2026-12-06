@@ -147,9 +147,8 @@ class _WebHomeState extends State<WebHome> {
       icon: Icons.style_outlined,
       tint: WebTint.peach,
       artwork: const FittedBox(
-        fit: BoxFit.cover,
-        alignment: Alignment(0, -.18),
-        clipBehavior: Clip.hardEdge,
+        fit: BoxFit.contain,
+        alignment: Alignment.centerRight,
         // Crop out the printed title before fitting the artwork to the banner.
         child: ClipRect(
           child: Align(
