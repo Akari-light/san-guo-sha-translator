@@ -19,23 +19,30 @@ enum WebSection {
 class WebLocation {
   const WebLocation(
     this.section, {
-    this.category,
     this.id,
     this.skillIndex,
     this.joinRoom = false,
   });
 
   final WebSection section;
-  final SearchCategory? category;
   final String? id;
   final int? skillIndex;
   final bool joinRoom;
 
+  SearchCategory? get category => id == null
+      ? null
+      : switch (section) {
+          WebSection.generals || WebSection.room => SearchCategory.generals,
+          WebSection.library => SearchCategory.cards,
+          WebSection.codex => SearchCategory.rules,
+          WebSection.home => null,
+        };
+
   Uri get uri => Uri(
     pathSegments: [
       '',
-      if (section != WebSection.home || id != null) section.name,
-      if (category != null) category!.name,
+      if (section != WebSection.home) section.name,
+      if (section == WebSection.room && id != null) 'generals',
       ?id,
     ],
     queryParameters: skillIndex == null && !joinRoom
@@ -52,22 +59,28 @@ class WebLocation {
     SearchCategory.rules => WebSection.codex,
   };
 
+  bool sameEntry(WebLocation other) =>
+      category == other.category && id == other.id;
+
+  bool sameLocation(WebLocation other) =>
+      section == other.section &&
+      id == other.id &&
+      skillIndex == other.skillIndex &&
+      joinRoom == other.joinRoom;
+
   static WebLocation parse(Uri uri) {
     final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
-    final section =
-        WebSection.values.asNameMap()[segments.firstOrNull] ?? WebSection.home;
-    final category = segments.length >= 3
-        ? SearchCategory.values.asNameMap()[segments[1]]
-        : null;
+    final skill = int.tryParse(uri.queryParameters['skill'] ?? '');
     if (segments.firstOrNull == 'search') {
+      final category = segments.length == 3
+          ? SearchCategory.values.asNameMap()[segments[1]]
+          : null;
       if (category != null) {
+        final section = destination(category);
         return WebLocation(
-          destination(category),
-          category: category == SearchCategory.skills
-              ? SearchCategory.generals
-              : category,
+          section,
           id: segments[2],
-          skillIndex: int.tryParse(uri.queryParameters['skill'] ?? ''),
+          skillIndex: section == WebSection.generals ? skill : null,
         );
       }
       final source = Uri.tryParse(uri.queryParameters['from'] ?? '');
@@ -75,17 +88,60 @@ class WebLocation {
           !source.hasScheme &&
           !source.hasAuthority &&
           source.path.startsWith('/') &&
-          source.pathSegments.firstOrNull != 'search') {
+          !source.path.startsWith('//') &&
+          source.pathSegments.where((part) => part.isNotEmpty).firstOrNull !=
+              'search') {
         return parse(source);
       }
+      return const WebLocation(WebSection.home);
     }
+
+    final section =
+        WebSection.values.asNameMap()[segments.firstOrNull] ?? WebSection.home;
+    final itemId = switch ((section, segments)) {
+      (WebSection.generals, [_, 'generals' || 'skills', final id]) => id,
+      (WebSection.library, [_, 'cards', final id]) => id,
+      (WebSection.codex, [_, 'rules', final id]) => id,
+      (WebSection.room, [_, 'generals' || 'skills', final id]) => id,
+      (WebSection.generals || WebSection.library || WebSection.codex,
+        [_, final id]) => id,
+      _ => null,
+    };
     return WebLocation(
       section,
-      joinRoom:
-          section == WebSection.room && uri.queryParameters['join'] == '1',
-      category: category,
-      id: category == null ? null : segments[2],
-      skillIndex: int.tryParse(uri.queryParameters['skill'] ?? ''),
+      id: itemId,
+      joinRoom: section == WebSection.room && uri.queryParameters['join'] == '1',
+      skillIndex: itemId != null &&
+              (section == WebSection.generals || section == WebSection.room)
+          ? skill
+          : null,
+    );
+  }
+}
+
+class WebRouteInformationProvider extends PlatformRouteInformationProvider {
+  WebRouteInformationProvider()
+    : super(
+        initialRouteInformation: RouteInformation(
+          uri: Uri.parse(
+            WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+          ),
+        ),
+      );
+
+  @override
+  void routerReportsNewRouteInformation(
+    RouteInformation routeInformation, {
+    RouteInformationReportingType type = RouteInformationReportingType.none,
+  }) {
+    // An incoming bookmark resolves to the current history entry.
+    final incoming = value.uri;
+    final canonicalized = type == RouteInformationReportingType.none &&
+        incoming != routeInformation.uri &&
+        WebLocation.parse(incoming).uri == routeInformation.uri;
+    super.routerReportsNewRouteInformation(
+      routeInformation,
+      type: canonicalized ? RouteInformationReportingType.neglect : type,
     );
   }
 }
@@ -130,7 +186,7 @@ class WebRouteDelegate extends RouterDelegate<WebLocation>
   void refresh() => notifyListeners();
 
   void _go(BuildContext context, WebLocation location) {
-    if (_location.uri == location.uri) return;
+    if (_location.sameLocation(location)) return;
     Router.navigate(context, () {
       _location = location;
       notifyListeners();

@@ -74,7 +74,12 @@ class _WebHomeState extends State<WebHome> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.room ?? const AlwaysStoppedAnimation(null),
+    builder: (context, _) => _homeLayout(),
+  );
+
+  Widget _homeLayout() => LayoutBuilder(
     builder: (context, size) {
       final wide = size.maxWidth >= 828;
       final narrow = size.maxWidth < 650;

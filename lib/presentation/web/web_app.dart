@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -78,6 +79,7 @@ class _PlatformShellState extends State<PlatformShell> {
     ),
   );
   late final _backDispatcher = RootBackButtonDispatcher();
+  late final _routeInformation = WebRouteInformationProvider();
   late final _room = switch (widget.repository) {
     final repository? => GameSessionController(repository: repository),
     _ => null,
@@ -91,6 +93,7 @@ class _PlatformShellState extends State<PlatformShell> {
 
   @override
   void dispose() {
+    _routeInformation.dispose();
     _router.dispose();
     _room?.dispose();
     super.dispose();
@@ -106,6 +109,7 @@ class _PlatformShellState extends State<PlatformShell> {
     theme: webTheme(Brightness.light),
     darkTheme: webTheme(Brightness.dark),
     themeMode: widget.mode,
+    routeInformationProvider: _routeInformation,
     routeInformationParser: _parser,
     routerDelegate: _router,
     backButtonDispatcher: _backDispatcher,
@@ -139,6 +143,8 @@ class _WorkspaceState extends State<_Workspace> {
   final _search = WebSearchController();
   final _searchKey = GlobalKey<WebLiveSearchState>();
   final _visited = <WebSection>{};
+  final _inPlay = ValueNotifier<Set<String>>({});
+  bool _roomActive = false;
   final _codexJump = ValueNotifier<WebCodexJump?>(null);
 
   WebLocation get _location => widget.location;
@@ -146,25 +152,59 @@ class _WorkspaceState extends State<_Workspace> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_handleSearchShortcut);
+    widget.room?.addListener(_roomChanged);
+    _updateInPlay();
+    _roomActive = widget.room?.room != null;
+    _visit(_location);
     _track(_location);
   }
 
   @override
   void didUpdateWidget(_Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.location.uri != _location.uri) {
-      final next = _location.uri;
+    if (oldWidget.room != widget.room) {
+      oldWidget.room?.removeListener(_roomChanged);
+      widget.room?.addListener(_roomChanged);
+      _roomActive = widget.room?.room != null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _location.uri == next) {
+        if (mounted) _updateInPlay();
+      });
+    }
+    if (!oldWidget.location.sameLocation(_location)) {
+      final next = _location;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _location.sameLocation(next)) {
           _searchKey.currentState?.closeSearch();
         }
       });
-      _track(_location);
+      _visit(next);
+      if (!oldWidget.location.sameEntry(next)) _track(next);
+    }
+  }
+
+  void _roomChanged() {
+    final active = widget.room?.room != null;
+    if (_roomActive != active) setState(() => _roomActive = active);
+    _updateInPlay();
+  }
+
+  void _updateInPlay() {
+    final ids = {
+      for (final player in widget.room?.room?.players ?? const [])
+        if (player.generalId case final String id) id,
+    };
+    if (!setEquals(ids, _inPlay.value)) _inPlay.value = ids;
+  }
+
+  void _visit(WebLocation location) {
+    if (location.id == null ||
+        location.section == WebSection.codex ||
+        location.section == WebSection.room) {
+      _visited.add(location.section);
     }
   }
 
   void _track(WebLocation location) {
-    _visited.add(location.section);
     final id = location.id;
     if (id == null) return;
     final home = HomeService.instance;
@@ -181,6 +221,8 @@ class _WorkspaceState extends State<_Workspace> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_handleSearchShortcut);
+    widget.room?.removeListener(_roomChanged);
+    _inPlay.dispose();
     _search.dispose();
     _codexJump.dispose();
     super.dispose();
@@ -188,20 +230,11 @@ class _WorkspaceState extends State<_Workspace> {
 
   void _navigate(WebSection section) => widget.navigate(WebLocation(section));
 
-  void _entry(
-    WebSection section,
-    SearchCategory category,
-    String id, {
-    int? skill,
-  }) => widget.navigate(
-    WebLocation(section, category: category, id: id, skillIndex: skill),
-  );
+  void _entry(WebSection section, String id, {int? skill}) =>
+      widget.navigate(WebLocation(section, id: id, skillIndex: skill));
 
   void _openSearch(SearchEntry entry) => _entry(
     WebLocation.destination(entry.category),
-    entry.category == SearchCategory.skills
-        ? SearchCategory.generals
-        : entry.category,
     entry.id,
     skill: entry.skillIndex,
   );
@@ -222,47 +255,38 @@ class _WorkspaceState extends State<_Workspace> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final controller = widget.room;
-    return ListenableBuilder(
-      listenable: controller ?? const AlwaysStoppedAnimation(null),
-      builder: (context, _) => WebFrame(
-        section: _location.section,
-        onNavigate: _navigate,
-        mode: widget.mode,
-        onTheme: widget.onTheme,
-        onLanguage: widget.onLanguage,
-        roomActive: controller?.room != null,
-        search: _liveSearch(home: _location.section == WebSection.home),
-        child: _content(),
+  Widget build(BuildContext context) => WebFrame(
+    section: _location.section,
+    onNavigate: _navigate,
+    mode: widget.mode,
+    onTheme: widget.onTheme,
+    onLanguage: widget.onLanguage,
+    roomActive: _roomActive,
+    search: ValueListenableBuilder(
+      valueListenable: _inPlay,
+      builder: (context, inPlay, _) => WebLiveSearch(
+        key: _searchKey,
+        search: _search,
+        large: _location.section == WebSection.home,
+        onOpen: _openSearch,
+        inPlay: inPlay,
       ),
-    );
-  }
-
-  Widget _liveSearch({bool home = false}) => WebLiveSearch(
-    key: _searchKey,
-    search: _search,
-    large: home,
-    onOpen: _openSearch,
-    inPlay: {
-      for (final player in widget.room?.room?.players ?? const [])
-        if (player.generalId case final String id) id,
-    },
+    ),
+    child: _content(),
   );
 
   Widget _reader(WebLocation location, VoidCallback? back) => WebReader(
-    key: ValueKey((location.section, location.category, location.id)),
+    key: ValueKey((location.section, location.id)),
     location: location,
     onBack: back,
-    onCard: (id) => _entry(WebSection.library, SearchCategory.cards, id),
+    onCard: (id) => _entry(WebSection.library, id),
     onRuleIndex: (rule, chapterOnly) {
       _codexJump.value = (rule: rule, chapterOnly: chapterOnly);
       _navigate(WebSection.codex);
     },
-    onEdition: (id) => _entry(location.section, SearchCategory.generals, id),
+    onEdition: (id) => _entry(location.section, id),
     onSkill: (index) => _entry(
       location.section,
-      location.category!,
       location.id!,
       skill: index,
     ),
@@ -270,16 +294,25 @@ class _WorkspaceState extends State<_Workspace> {
 
   static const _introRule = 'flow_3_1_turn_flow';
 
-  Widget _content() => LayoutBuilder(
+  Widget _content() {
+    final controller = widget.room;
+    return ListenableBuilder(
+      listenable: _location.section == WebSection.room && controller != null
+          ? controller
+          : const AlwaysStoppedAnimation(null),
+      builder: (context, _) => _layout(),
+    );
+  }
+
+  Widget _layout() => LayoutBuilder(
     builder: (context, size) {
       final location = _location;
       final section = location.section;
-      final room = widget.room?.room;
       final isRoom = section == WebSection.room;
+      final room = isRoom ? widget.room?.room : null;
       final isCodex = section == WebSection.codex;
       final read =
           location.id != null &&
-          location.category != null &&
           (!isRoom || room != null);
       final wide = size.maxWidth >= 820;
       final split = wide && (isCodex || (isRoom && room != null));
@@ -295,13 +328,11 @@ class _WorkspaceState extends State<_Workspace> {
           : split && isCodex
           ? const WebLocation(
               WebSection.codex,
-              category: SearchCategory.rules,
               id: _introRule,
             )
           : split && firstGeneral != null
           ? WebLocation(
               WebSection.room,
-              category: SearchCategory.generals,
               id: firstGeneral,
             )
           : null;
@@ -343,7 +374,7 @@ class _WorkspaceState extends State<_Workspace> {
                 room: room,
                 selectedId: reading?.id,
                 onOpen: (id) =>
-                    _entry(WebSection.room, SearchCategory.generals, id),
+                    _entry(WebSection.room, id),
               ),
             Expanded(
               child: Stack(
@@ -432,7 +463,6 @@ class _WorkspaceState extends State<_Workspace> {
           category == SearchCategory.generals
               ? WebSection.generals
               : WebSection.library,
-          category,
           id,
         ),
         onGenerals: () => _navigate(WebSection.generals),
@@ -441,29 +471,29 @@ class _WorkspaceState extends State<_Workspace> {
         onRoom: () => _navigate(WebSection.room),
         onJoin: () =>
             widget.navigate(const WebLocation(WebSection.room, joinRoom: true)),
-        onInPlay: (id) => _entry(WebSection.room, SearchCategory.generals, id),
+        onInPlay: (id) => _entry(WebSection.room, id),
       ),
       WebSection.generals => WebCatalog(
         category: SearchCategory.generals,
         selectedId: selected,
-        onOpen: (id) => _entry(tab, SearchCategory.generals, id),
+        onOpen: (id) => _entry(tab, id),
       ),
       WebSection.library => WebCatalog(
         category: SearchCategory.cards,
         selectedId: selected,
-        onOpen: (id) => _entry(tab, SearchCategory.cards, id),
+        onOpen: (id) => _entry(tab, id),
       ),
       WebSection.codex => WebCodex(
         jump: _codexJump,
         selectedId: selected,
-        onOpen: (id) => _entry(tab, SearchCategory.rules, id),
+        onOpen: (id) => _entry(tab, id),
       ),
       WebSection.room => WebRoom(
         controller: widget.room,
         invite: widget.invite,
         joinRoom: _location.joinRoom,
         selectedId: selected,
-        onOpen: (id) => _entry(tab, SearchCategory.generals, id),
+        onOpen: (id) => _entry(tab, id),
       ),
     };
   }
