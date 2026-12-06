@@ -417,12 +417,6 @@ class _WebReaderState extends State<WebReader> {
       r'(?:游戏开始时|遊戲開始時|(?:准备|準備|判定|摸牌|出牌|弃牌|棄牌|结束|結束)'
       r'(?:阶段(?:开始时|结束时)|階段(?:開始時|結束時)))[，：]';
 
-  static final _laterPhase = RegExp(
-    r'(?<=[.!?。！？\n])\s*'
-    '(?=(?:$_phaseTiming))',
-    caseSensitive: false,
-  );
-
   static final _timing = RegExp(
     '(?:$_phaseTiming|'
     r'(?:Once|Twice) per (?:Preparation|Judgment|Draw|Play|Discard|End) Phase(?:[:,])?|'
@@ -456,8 +450,9 @@ class _WebReaderState extends State<WebReader> {
     );
 
     Iterable<Widget> formatBlock(String block) sync* {
-      final start = _skillPrefix.matchAsPrefix(block)?.end ?? 0;
-      final timing = _timing.matchAsPrefix(block, start);
+      final timing = general == null
+          ? _timing.matchAsPrefix(block, _skillPrefix.matchAsPrefix(block)?.end ?? 0)
+          : null;
       final timingEnd = timing?.end ?? 0;
       if (timing != null) {
         yield Row(
@@ -487,10 +482,9 @@ class _WebReaderState extends State<WebReader> {
       }
     }
 
-    final blocks = general == null ? [text] : text.split(_laterPhase);
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: blocks.expand(formatBlock).toList(),
+      children: formatBlock(text).toList(),
     );
     return secondary
         ? DecoratedBox(
@@ -887,9 +881,8 @@ class _WebReaderState extends State<WebReader> {
           final theme = Theme.of(context);
           final colors = theme.colorScheme;
           final faction = AppTheme.factionColor(card.faction);
-          final expansion = AppTheme.expansionColor(card.expansion);
-          final name = _text(card.nameEn, card.nameCn);
-          final alternate = _chinese ? card.nameEn : card.nameCn;
+          final name = card.nameCn.isEmpty ? card.nameEn : card.nameCn;
+          final subtitle = card.nameEn;
           return DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
@@ -924,74 +917,24 @@ class _WebReaderState extends State<WebReader> {
                               child: Text(
                                 name,
                                 style: theme.textTheme.headlineLarge?.copyWith(
-                                  fontSize: constraints.maxWidth >= 520 ? 38 : 25,
+                                  fontSize: constraints.maxWidth >= 520 ? 46 : 32,
                                   fontWeight: FontWeight.w800,
-                                  height: 1.12,
+                                  height: 1.16,
                                 ),
                               ),
                             ),
-                            if (alternate.isNotEmpty && alternate != name)
+                            if (subtitle.isNotEmpty && subtitle != name)
                               Padding(
-                                padding: const EdgeInsets.only(top: 4),
+                                padding: const EdgeInsets.only(top: 6),
                                 child: Text(
-                                  alternate,
-                                  style: theme.textTheme.titleSmall?.copyWith(
+                                  subtitle,
+                                  style: theme.textTheme.titleMedium?.copyWith(
                                     color: colors.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
-                            const SizedBox(height: 9),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ExcludeSemantics(
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xff191919),
-                                          borderRadius: BorderRadius.circular(6),
-                                          border: Border.all(
-                                            color: expansion.withValues(alpha: .55),
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 3,
-                                          ),
-                                          child: Text(
-                                            card.expansion.badge,
-                                            style: theme.textTheme.labelSmall?.copyWith(
-                                              color: expansion,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      _text(card.expansion.labelEn, card.expansion.labelCn),
-                                      style: theme.textTheme.labelLarge,
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  _text(card.faction, card.factionCn),
-                                  style: theme.textTheme.labelMedium,
-                                ),
-                                Text(
-                                  card.id,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
+
                           ],
                         ),
                       ),
@@ -1005,6 +948,8 @@ class _WebReaderState extends State<WebReader> {
                   ),
                   if (!pinnedPortrait) _generalProfile(card),
                   const SizedBox(height: 10),
+                  const Divider(height: 1),
+                  const SizedBox(height: 4),
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
@@ -1548,7 +1493,7 @@ class _WebReaderState extends State<WebReader> {
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
-                                  if (alternate.isNotEmpty && alternate != name)
+                                  if (_bilingual && alternate.isNotEmpty && alternate != name)
                                     Text(
                                       alternate,
                                       style: theme.textTheme.bodyMedium?.copyWith(
