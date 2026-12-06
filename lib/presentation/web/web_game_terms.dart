@@ -53,9 +53,13 @@ class WebGameTerms extends StatelessWidget {
             ),
             for (final term in terms) ...[
               const Divider(height: 14),
-              Text(
-                context.name(term.nameEn, term.nameCn),
-                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              Semantics(
+                container: true,
+                header: true,
+                child: Text(
+                  context.name(term.nameEn, term.nameCn),
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                ),
               ),
               const SizedBox(height: 5),
               Text(
