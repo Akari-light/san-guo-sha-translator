@@ -146,25 +146,7 @@ class _WebHomeState extends State<WebHome> {
       title: 'Browse cards',
       icon: Icons.style_outlined,
       tint: WebTint.peach,
-      artwork: const FittedBox(
-        fit: BoxFit.contain,
-        alignment: Alignment.centerRight,
-        // Crop out the printed title before fitting the artwork to the banner.
-        child: ClipRect(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            heightFactor: .7,
-            child: SizedBox(
-              width: 630,
-              height: 880,
-              child: WebArtwork(
-                'assets/images/library/basic_kill.webp',
-                fit: BoxFit.fill,
-              ),
-            ),
-          ),
-        ),
-      ),
+      artwork: const _LibraryBannerArtwork(),
       onTap: widget.onLibrary,
     );
     final codex = _BrowseLink(
@@ -808,6 +790,66 @@ class _WebHomeState extends State<WebHome> {
       ),
     );
   }
+}
+
+class _LibraryBannerArtwork extends StatelessWidget {
+  const _LibraryBannerArtwork();
+
+  // The source crop follows the illustration inside the printed card frame.
+  static const _illustration = ClipRect(
+    child: Align(
+      alignment: Alignment(0, .65),
+      widthFactor: .86,
+      heightFactor: .64,
+      child: SizedBox(
+        width: 630,
+        height: 880,
+        child: WebArtwork(
+          'assets/images/library/basic_kill.webp',
+          fit: BoxFit.fill,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, space) {
+      final artworkWidth = (space.maxHeight * 1.5).clamp(0.0, space.maxWidth);
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.transparent, Color(0x55b08b6e)],
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(
+              width: artworkWidth,
+              height: space.maxHeight,
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (rect) => const LinearGradient(
+                  colors: [Colors.transparent, Colors.black87, Colors.black],
+                  stops: [0, .52, .9],
+                ).createShader(rect),
+                child: const FittedBox(
+                  fit: BoxFit.cover,
+                  alignment: Alignment(0, -.35),
+                  clipBehavior: Clip.hardEdge,
+                  child: _illustration,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _BrowseLink extends StatelessWidget {
