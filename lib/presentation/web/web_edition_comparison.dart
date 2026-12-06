@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/models/expansion.dart';
 import '../../core/models/skill_dto.dart';
@@ -65,66 +66,76 @@ class _WebEditionComparisonState extends State<WebEditionComparison> {
     final shared = _pairs.where(_identical).toList();
     final stats = _statRows();
     return Dialog.fullscreen(
-      child: Scaffold(
-        appBar: AppBar(
-          leading: const CloseButton(),
-          title: Text(context.chinese ? '对比版本' : 'Compare editions'),
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1080),
-            child: LayoutBuilder(
-              builder: (context, size) {
-                final wide = size.maxWidth >= 720;
-                final gutter = wide ? 24.0 : 14.0;
-                return Column(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 10),
-                      child: _columns(_editionHeader(true), _editionHeader(false)),
-                    ),
-                    Expanded(
-                      child: SelectionArea(
-                        child: Scrollbar(
-                          controller: _scroll,
-                          child: ListView(
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).pop(),
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              autofocus: true,
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close),
+            ),
+            title: Text(context.chinese ? '对比版本' : 'Compare editions'),
+          ),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1080),
+              child: LayoutBuilder(
+                builder: (context, size) {
+                  final wide = size.maxWidth >= 720;
+                  final gutter = wide ? 24.0 : 14.0;
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 10),
+                        child: _columns(_editionHeader(true), _editionHeader(false)),
+                      ),
+                      Expanded(
+                        child: SelectionArea(
+                          child: Scrollbar(
                             controller: _scroll,
-                            padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 26),
-                            children: [
-                              if (stats.isNotEmpty) ...[
-                                _section(context.chinese ? '数值差异' : 'Stat differences'),
-                                ...stats,
-                                const SizedBox(height: 14),
-                              ],
-                              if (changed.isNotEmpty)
-                                _section(context.chinese ? '技能差异' : 'Skill differences'),
-                              for (final pair in changed) _skillRow(pair, wide),
-                              if (stats.isEmpty && changed.isEmpty)
-                                Text(context.chinese
-                                    ? '这两个版本的技能与数值相同。'
-                                    : 'These editions have identical skills and stats.'),
-                              if (shared.isNotEmpty)
-                                ExpansionTile(
-                                  title: Text(
-                                    context.chinese ? '共有技能 (${shared.length})' : 'Shared skills (${shared.length})',
-                                    style: theme.textTheme.titleMedium,
+                            child: ListView(
+                              controller: _scroll,
+                              padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 26),
+                              children: [
+                                if (stats.isNotEmpty) ...[
+                                  _section(context.chinese ? '数值差异' : 'Stat differences'),
+                                  ...stats,
+                                  const SizedBox(height: 14),
+                                ],
+                                if (changed.isNotEmpty)
+                                  _section(context.chinese ? '技能差异' : 'Skill differences'),
+                                for (final pair in changed) _skillRow(pair, wide),
+                                if (stats.isEmpty && changed.isEmpty)
+                                  Text(context.chinese
+                                      ? '这两个版本的技能与数值相同。'
+                                      : 'These editions have identical skills and stats.'),
+                                if (shared.isNotEmpty)
+                                  ExpansionTile(
+                                    title: Text(
+                                      context.chinese ? '共有技能 (${shared.length})' : 'Shared skills (${shared.length})',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    children: [
+                                      for (final pair in shared)
+                                        _surface(
+                                          theme.colorScheme.surface,
+                                          _skillBody(pair.left!, null, WebTint.amber, shared: true),
+                                        ),
+                                    ],
                                   ),
-                                  children: [
-                                    for (final pair in shared)
-                                      _surface(
-                                        theme.colorScheme.surface,
-                                        _skillBody(pair.left!, null, WebTint.amber),
-                                      ),
-                                  ],
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -291,7 +302,12 @@ class _WebEditionComparisonState extends State<WebEditionComparison> {
         ),
       );
 
-  Widget _skillBody(SkillDTO skill, SkillDTO? other, WebTint tint) {
+  Widget _skillBody(
+    SkillDTO skill,
+    SkillDTO? other,
+    WebTint tint, {
+    bool shared = false,
+  }) {
     final theme = Theme.of(context);
     final chinese = context.chinese;
     final primary = chinese ? skill.descriptionCn : skill.descriptionEn;
@@ -319,7 +335,8 @@ class _WebEditionComparisonState extends State<WebEditionComparison> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (other == null || skill.nameEn != other.nameEn || skill.nameCn != other.nameCn)
+        if (shared ||
+            (other != null && (skill.nameEn != other.nameEn || skill.nameCn != other.nameCn)))
           Text(context.name(skill.nameEn, skill.nameCn), style: theme.textTheme.titleSmall),
         if (other != null &&
             (chinese ? skill.nameEn != other.nameEn : skill.nameCn != other.nameCn))

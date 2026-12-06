@@ -280,6 +280,7 @@ class _WorkspaceState extends State<_Workspace> {
     location: location,
     onBack: back,
     onCard: (id) => _entry(WebSection.library, id),
+    onGeneral: (id) => _entry(WebSection.generals, id),
     onRuleIndex: (rule, chapterOnly) {
       _codexJump.value = (rule: rule, chapterOnly: chapterOnly);
       _navigate(WebSection.codex);

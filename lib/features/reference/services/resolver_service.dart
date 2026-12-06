@@ -277,6 +277,7 @@ class ResolverService {
   Future<List<ResolvedReference>> resolveGeneralSkills(
     List<SkillDTO> skills, {
     bool isChinese = true,
+    Iterable<Map<String, String>> referenceTokens = const [],
   }) async {
     await _ensureCache();
     final seen = <String>{};
@@ -307,6 +308,26 @@ class ResolverService {
           results.add(ref);
         }
       }
+    }
+
+    final tokenNames = {
+      for (final ref in results)
+        if (ref.type == ReferenceType.token)
+          _normalizeTokenKey(isChinese ? ref.nameCn : ref.nameEn).toLowerCase(),
+    };
+    for (final token in referenceTokens) {
+      final cn = token['name_cn'] ?? token['name_en'] ?? '';
+      final en = token['name_en'] ?? token['name_cn'] ?? '';
+      final name = _normalizeTokenKey(isChinese ? cn : en).toLowerCase();
+      if (name.isEmpty || !tokenNames.add(name)) continue;
+      final tokenCard = isChinese
+          ? (_tokenByCn?[_normalizeTokenKey(cn)])
+          : _tokenByEn?[name];
+      results.add(
+        tokenCard == null
+            ? ResolvedReference.fromNamedToken(nameCn: cn, nameEn: en)
+            : ResolvedReference.fromTokenCard(isChinese ? cn : en, tokenCard),
+      );
     }
 
     return results;

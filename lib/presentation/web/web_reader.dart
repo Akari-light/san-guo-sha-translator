@@ -7,6 +7,8 @@ import '../../core/theme/app_theme.dart';
 import '../../features/codex/data/models/codex_entry_dto.dart';
 import '../../features/codex/data/repository/codex_loader.dart';
 import '../../features/generals/data/models/general_card.dart';
+import '../../features/generals/data/models/skin_dto.dart';
+import '../../features/generals/data/repository/skin_loader.dart';
 import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/library/data/models/library_dto.dart';
 import '../../features/library/data/repository/library_loader.dart';
@@ -19,6 +21,7 @@ import 'web_language.dart';
 import 'web_pin_button.dart';
 import 'web_game_terms.dart';
 import 'web_edition_comparison.dart';
+import 'web_general_profile.dart';
 import 'web_navigation.dart';
 import 'web_style.dart';
 
@@ -31,6 +34,7 @@ class WebReader extends StatefulWidget {
     this.onEdition,
     this.onRuleIndex,
     this.onCard,
+    this.onGeneral,
   });
 
   final WebLocation location;
@@ -39,6 +43,7 @@ class WebReader extends StatefulWidget {
   final ValueChanged<String>? onEdition;
   final void Function(CodexEntryDTO, bool)? onRuleIndex;
   final ValueChanged<String>? onCard;
+  final ValueChanged<String>? onGeneral;
 
   @override
   State<WebReader> createState() => _WebReaderState();
@@ -50,6 +55,11 @@ class _WebReaderState extends State<WebReader> {
   final _skillKeys = <int, GlobalKey>{};
   final _rulingKeys = <int, GlobalKey>{};
   final _effectsKey = GlobalKey();
+  final _faqKey = GlobalKey();
+  final _referencesKey = GlobalKey();
+  final _references = <bool, Future<List<ResolvedReference>>>{};
+  Future<List<SkinDTO>>? _skins;
+  SkinDTO? _skin;
   var _gameTerms = <CardGameTerm>[];
   final _rulingControllers = <int, ExpansibleController>{};
   int? _lastTarget;
@@ -70,6 +80,7 @@ class _WebReaderState extends State<WebReader> {
       final loader = GeneralLoader();
       final card = await loader.findById(id);
       if (card != null) {
+        _skins = SkinLoader().getSkinsForBase(card.id);
         _editions = await loader.getVariants(card.standardId);
         _gameTerms = cardGameTerms(card.id, [
           for (final (index, skill) in card.skills.indexed)
@@ -216,19 +227,22 @@ class _WebReaderState extends State<WebReader> {
       final gutter = size.maxWidth < 650 ? 15.0 : 24.0;
       final artwork = switch (entry) {
         GeneralCard card => (
-          card.imagePath,
+          _skin?.imagePath ?? card.imagePath,
           _text(card.nameEn, card.nameCn),
+          false,
         ),
         LibraryDTO card => (
           card.imagePath,
           _text(card.nameEn, card.nameCn),
+          card.isHorizontal,
         ),
         _ => null,
       };
       final keepPortraitVisible =
           artwork != null && size.maxWidth >= 765 && size.maxHeight >= 320;
       final portraitWidth = (size.maxWidth * .25).clamp(178.0, 268.0);
-      final artworkWidth = (size.maxHeight - 86) * 630 / 880;
+      final artworkWidth = (size.maxHeight * .49) * 630 / 880;
+      final hasProfile = keepPortraitVisible && entry is GeneralCard;
       return Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: roomOrCodex ? 980 : 1220),
@@ -239,12 +253,22 @@ class _WebReaderState extends State<WebReader> {
               children: [
                 if (keepPortraitVisible) ...[
                   SizedBox(
-                    width: portraitWidth > artworkWidth
-                        ? artworkWidth
-                        : portraitWidth,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 13),
-                      child: _portrait(artwork.$1, artwork.$2),
+                    width: portraitWidth,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.only(top: 13, bottom: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: artwork.$3 ? portraitWidth : artworkWidth,
+                            ),
+                            child: _portrait(artwork.$1, artwork.$2, horizontal: artwork.$3),
+                          ),
+                          if (entry is GeneralCard) _generalProfile(entry),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 24),
@@ -447,10 +471,11 @@ class _WebReaderState extends State<WebReader> {
     BuildContext anchor,
     String text,
     bool chinese,
-    GeneralCard? general,
-  ) async {
+    GeneralCard? general, {
+    ResolvedReference? reference,
+  }) async {
     final bare = text.substring(1, text.length - 1);
-    if (text.startsWith('〖') && general != null) {
+    if (reference == null && text.startsWith('〖') && general != null) {
       final index = general.skills.indexWhere(
         (skill) =>
             (chinese ? skill.nameCn : skill.nameEn).toLowerCase() ==
@@ -462,11 +487,13 @@ class _WebReaderState extends State<WebReader> {
       }
     }
     final originalLocation = widget.location.uri;
-    final resolved = await ResolverService().resolve(
-      text,
-      isChinese: chinese,
-      skillContext: general?.skills ?? const [],
-    );
+    final resolved = reference == null
+        ? await ResolverService().resolve(
+            text,
+            isChinese: chinese,
+            skillContext: general?.skills ?? const [],
+          )
+        : [reference];
     if (!mounted ||
         !anchor.mounted ||
         widget.location.uri != originalLocation) {
@@ -566,17 +593,149 @@ class _WebReaderState extends State<WebReader> {
             ),
           ),
         ),
-        if (ref?.type == ReferenceType.libraryCard && widget.onCard != null)
+        if (ref != null && _referencePage(ref) != null)
           PopupMenuItem<String>(
-            value: ref!.id,
-            child: Text(_chinese ? '查看$name的裁定 →' : 'Read $name rulings →'),
+            value: ref.id,
+            child: Text(_chinese ? '查看$name' : 'Open $name'),
           ),
         const PopupMenuItem<String>(child: WebLabel('Close')),
       ],
     );
     if (mounted && id != null && originalLocation == widget.location.uri) {
-      widget.onCard?.call(id);
+      if (ref != null) _referencePage(ref)?.call(id);
     }
+  }
+
+  ValueChanged<String>? _referencePage(ResolvedReference ref) => switch (ref.type) {
+    ReferenceType.libraryCard => widget.onCard,
+    ReferenceType.token => widget.onGeneral,
+    ReferenceType.skill => null,
+  };
+
+  void _jumpTo(GlobalKey key) {
+    final target = key.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      alignment: .02,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+    );
+  }
+
+  Widget _generalProfile(GeneralCard card) => WebGeneralProfile(
+    card: card,
+    skins: _skins,
+    skin: _skin,
+    onSkin: (skin) => setState(() => _skin = skin),
+  );
+
+  Future<List<ResolvedReference>> _resolveReferences(Object card, bool chinese) {
+    final resolver = ResolverService();
+    return switch (card) {
+      GeneralCard general => resolver.resolveGeneralSkills(
+        general.skills,
+        isChinese: chinese,
+        referenceTokens: general.referenceTokens,
+      ),
+      LibraryDTO library => resolver.resolveLibraryEffects(
+        chinese ? library.effectCn : library.effectEn,
+        isChinese: chinese,
+      ),
+      _ => Future.value(const <ResolvedReference>[]),
+    };
+  }
+
+  Widget _referenceSection(Object card) => Column(
+    key: _referencesKey,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _heading(_chinese ? '引用' : 'References'),
+      FutureBuilder(
+        key: ValueKey(_chinese),
+        future: _references.putIfAbsent(
+          _chinese,
+          () => _resolveReferences(card, _chinese),
+        ),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => setState(() => _references.remove(_chinese)),
+                child: Text(_chinese ? '无法加载引用。重试' : 'Could not load references. Retry'),
+              ),
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: EdgeInsets.all(10),
+                child: SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            );
+          }
+          final refs = snapshot.data!;
+          if (refs.isEmpty) return Text(_chinese ? '暂无引用。' : 'No references on this card.');
+          return Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final reference in refs)
+                _referenceChip(reference, card is GeneralCard ? card : null),
+            ],
+          );
+        },
+      ),
+    ],
+  );
+
+  Widget _referenceChip(ResolvedReference reference, GeneralCard? general) {
+    final name = _text(reference.nameEn, reference.nameCn);
+    final destination = _referencePage(reference);
+    final id = reference.id;
+    final icon = switch (reference.type) {
+      ReferenceType.libraryCard => Icons.style_outlined,
+      ReferenceType.skill => Icons.auto_awesome_outlined,
+      ReferenceType.token => Icons.token_outlined,
+    };
+    if (reference.type == ReferenceType.token && id == null) {
+      return Chip(label: Text(name), avatar: Icon(icon, size: 16));
+    }
+    return Builder(
+      builder: (anchor) => OutlinedButton.icon(
+        label: Text(name),
+        icon: Icon(icon, size: 16),
+        onPressed: () {
+          if (destination != null && id != null) {
+            destination(id);
+            return;
+          }
+          final index = general?.skills.indexWhere((skill) {
+            final sameId = id != null && id != 'inline' && id == skill.id;
+            return sameId || (
+              skill.nameCn == reference.nameCn && skill.nameEn == reference.nameEn
+            );
+          }) ?? -1;
+          if (index >= 0) {
+            _openTermSource('skill:$index');
+          } else {
+            _openReference(
+              anchor,
+              '〖$name〗',
+              _chinese,
+              general,
+              reference: reference,
+            );
+          }
+        },
+      ),
+    );
   }
 
   Widget _general(GeneralCard card, {required bool pinnedPortrait}) =>
@@ -585,7 +744,7 @@ class _WebReaderState extends State<WebReader> {
         pinType: PinType.general,
         en: card.nameEn,
         cn: card.nameCn,
-        image: card.imagePath,
+        image: _skin?.imagePath ?? card.imagePath,
         id: card.id,
         accent: AppTheme.factionColor(card.faction),
         tint: switch (card.faction) {
@@ -597,8 +756,6 @@ class _WebReaderState extends State<WebReader> {
         metadata: [
           _text(card.expansion.labelEn, card.expansion.labelCn),
           _text(card.faction, card.factionCn),
-          if (card.health > 0)
-            _chinese ? '${card.health} 点体力' : '${card.health} HP',
         ],
         tools: _readerTools(card),
         editions: _showEditions ? _editionChoices(card) : null,
@@ -606,14 +763,9 @@ class _WebReaderState extends State<WebReader> {
         paragraphs: [
           for (final (index, _) in card.skills.indexed) _skill(card, index),
         ],
-        tail: [
-          if (card.referenceTokens.isNotEmpty) ...[
-            _heading(context.tr('Tokens')),
-            for (final token in card.referenceTokens)
-              Text(_text(token['name_en'] ?? '', token['name_cn'] ?? '')),
-          ],
-          ..._faq(card.faq),
-        ],
+        profile: pinnedPortrait ? null : _generalProfile(card),
+        faq: card.faq,
+        references: _referenceSection(card),
       );
 
   Widget _cardLayout({
@@ -628,7 +780,10 @@ class _WebReaderState extends State<WebReader> {
     required List<String> metadata,
     required String heading,
     required List<Widget> paragraphs,
-    required List<Widget> tail,
+    required List<Map<String, String>> faq,
+    required Widget references,
+    bool horizontal = false,
+    Widget? profile,
     Widget? tools,
     Widget? editions,
   }) => LayoutBuilder(
@@ -638,7 +793,10 @@ class _WebReaderState extends State<WebReader> {
       final wide = pinnedPortrait;
       final sideTerms = width >= 780;
       final colors = theme.colorScheme;
-      final art = SizedBox(width: 82, child: _portrait(image, _text(en, cn)));
+      final art = SizedBox(
+        width: horizontal ? (width >= 330 ? 115 : 90) : 82,
+        child: _portrait(image, _text(en, cn), horizontal: horizontal),
+      );
       final identity = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -756,7 +914,8 @@ class _WebReaderState extends State<WebReader> {
             )
           else
             ...paragraphs,
-          ...tail,
+          ..._faq(faq),
+          references,
         ],
       );
       final toolsRow = Wrap(
@@ -806,7 +965,24 @@ class _WebReaderState extends State<WebReader> {
           const SizedBox(height: 4),
           toolsRow,
           ?editions,
-          const SizedBox(height: 17),
+          ?profile,
+          Wrap(
+            spacing: 3,
+            children: [
+              if (faq.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => _jumpTo(_faqKey),
+                  icon: const Icon(Icons.question_answer_outlined, size: 16),
+                  label: Text(_chinese ? '常见问答 (${faq.length})' : 'FAQ (${faq.length})'),
+                ),
+              TextButton.icon(
+                onPressed: () => _jumpTo(_referencesKey),
+                icon: const Icon(Icons.link, size: 17),
+                label: Text(_chinese ? '引用' : 'References'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           if (_showTerms && sideTerms)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -824,7 +1000,7 @@ class _WebReaderState extends State<WebReader> {
     },
   );
 
-  Widget _portrait(String image, String title) => Tooltip(
+  Widget _portrait(String image, String title, {bool horizontal = false}) => Tooltip(
     message: context.tr('View full artwork'),
     child: Material(
       clipBehavior: Clip.antiAlias,
@@ -832,11 +1008,14 @@ class _WebReaderState extends State<WebReader> {
       child: InkWell(
         onTap: () => showDialog<void>(
           context: context,
-          builder: (context) => _ArtworkViewer(path: image, title: title),
+          builder: (context) => _ArtworkViewer(path: image, title: title, horizontal: horizontal),
         ),
         child: AspectRatio(
-          aspectRatio: 630 / 880,
-          child: WebArtwork(image, alignment: Alignment.center),
+          aspectRatio: horizontal ? 880 / 630 : 630 / 880,
+          child: RotatedBox(
+            quarterTurns: horizontal ? 1 : 0,
+            child: WebArtwork(image, alignment: Alignment.center),
+          ),
         ),
       ),
     ),
@@ -1075,6 +1254,8 @@ class _WebReaderState extends State<WebReader> {
     ),
     metadata: [
       _text(card.categoryEn, card.categoryCn),
+      if (card.subCategoryEn != null || card.subCategoryCn != null)
+        _text(card.subCategoryEn ?? '', card.subCategoryCn ?? ''),
       if (card.range case final range?)
         _chinese ? '攻击范围 $range' : 'Range $range',
     ],
@@ -1110,11 +1291,14 @@ class _WebReaderState extends State<WebReader> {
           ),
       ],
     ],
-    tail: _faq(card.faq),
+    faq: card.faq,
+    references: _referenceSection(card),
+    horizontal: card.isHorizontal,
   );
 
   List<Widget> _faq(List<Map<String, String>> entries) => [
-    if (entries.isNotEmpty) _heading(_chinese ? '常见问答' : 'FAQ & rulings'),
+    if (entries.isNotEmpty)
+      KeyedSubtree(key: _faqKey, child: _heading(_chinese ? '常见问答' : 'FAQ & rulings')),
     for (final (index, entry) in entries.indexed) ...[
       const Divider(height: 1),
       ExpansionTile(
@@ -1304,9 +1488,10 @@ class _WebReaderState extends State<WebReader> {
 }
 
 class _ArtworkViewer extends StatefulWidget {
-  const _ArtworkViewer({required this.path, required this.title});
+  const _ArtworkViewer({required this.path, required this.title, required this.horizontal});
   final String path;
   final String title;
+  final bool horizontal;
 
   @override
   State<_ArtworkViewer> createState() => _ArtworkViewerState();
@@ -1403,9 +1588,9 @@ class _ArtworkViewerState extends State<_ArtworkViewer> {
                       child: SizedBox.expand(
                         child: Padding(
                           padding: const EdgeInsets.all(12),
-                          child: WebArtwork(
-                            widget.path,
-                            alignment: Alignment.center,
+                          child: RotatedBox(
+                            quarterTurns: widget.horizontal ? 1 : 0,
+                            child: WebArtwork(widget.path, alignment: Alignment.center),
                           ),
                         ),
                       ),
