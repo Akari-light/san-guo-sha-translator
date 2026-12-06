@@ -334,38 +334,15 @@ class WebFrame extends StatelessWidget {
                   _header(narrow: narrow, colors: colors),
                   const Divider(height: 1),
                   Expanded(
-                    child: section == WebSection.home
-                        ? Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              _homeWash(
-                                const Color(0x285c5aaf),
-                                const Alignment(-.75, -1),
-                              ),
-                              _homeWash(
-                                const Color(0x22bf795e),
-                                const Alignment(.64, -.85),
-                              ),
-                              child,
-                            ],
-                          )
-                        : DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: RadialGradient(
-                                center: const Alignment(.2, -1),
-                                radius: .82,
-                                colors: [
-                                  Color.alphaBlend(
-                                    WebTint.lavender.surface(context)
-                                        .withValues(alpha: .26),
-                                    Theme.of(context).scaffoldBackgroundColor,
-                                  ),
-                                  Theme.of(context).scaffoldBackgroundColor,
-                                ],
-                              ),
-                            ),
-                            child: child,
-                          ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned.fill(
+                          child: IgnorePointer(child: _background(context)),
+                        ),
+                        child,
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -375,6 +352,33 @@ class WebFrame extends StatelessWidget {
       );
     },
   );
+
+  Widget _background(BuildContext context) {
+    if (section == WebSection.home) {
+      return Stack(
+        children: [
+          _homeWash(const Color(0x285c5aaf), const Alignment(-.75, -1)),
+          _homeWash(const Color(0x22bf795e), const Alignment(.64, -.85)),
+        ],
+      );
+    }
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(.2, -1),
+          radius: .82,
+          colors: [
+            Color.alphaBlend(
+              WebTint.lavender.surface(context).withValues(alpha: .26),
+              background,
+            ),
+            background,
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _header({required bool narrow, required ColorScheme colors}) {
     final home = section == WebSection.home && search != null;
@@ -448,14 +452,12 @@ class WebFrame extends StatelessWidget {
     left: 0,
     right: 0,
     height: 430,
-    child: IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: center,
-            radius: 1.1,
-            colors: [color, color.withValues(alpha: 0)],
-          ),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: center,
+          radius: 1.1,
+          colors: [color, color.withValues(alpha: 0)],
         ),
       ),
     ),
