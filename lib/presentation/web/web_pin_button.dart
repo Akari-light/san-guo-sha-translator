@@ -6,6 +6,41 @@ import '../../core/services/pin_service.dart';
 import 'web_language.dart';
 import 'web_style.dart';
 
+final _webPins = _WebPinSelections();
+
+class _WebPinSelections {
+  _WebPinSelections() {
+    _service.changes.listen((type) => unawaited(_refresh(type)));
+  }
+
+  final _service = PinService.instance;
+  final _ids = {
+    for (final type in PinType.values) type: ValueNotifier<Set<String>?>(null),
+  };
+  final _reads = <PinType, Future<void>>{};
+
+  ValueNotifier<Set<String>?> ids(PinType type) => _ids[type]!;
+
+  void ensureLoaded(PinType type) {
+    if (ids(type).value == null && !_reads.containsKey(type)) {
+      unawaited(_refresh(type));
+    }
+  }
+
+  Future<void> _refresh(PinType type) {
+    final notifier = ids(type);
+    late final Future<void> pending;
+    pending = _service.getPinnedIds(type).then<void>((saved) {
+      if (identical(_reads[type], pending)) notifier.value = saved.toSet();
+    }, onError: (Object _) {
+      if (identical(_reads[type], pending)) notifier.value ??= const {};
+    }).whenComplete(() {
+      if (identical(_reads[type], pending)) _reads.remove(type);
+    });
+    return _reads[type] = pending;
+  }
+}
+
 class WebPinButton extends StatefulWidget {
   const WebPinButton({
     super.key,
@@ -26,32 +61,42 @@ class WebPinButton extends StatefulWidget {
 
 class _WebPinButtonState extends State<WebPinButton> {
   final _pins = PinService.instance;
-  late final StreamSubscription<PinType> _updates;
   bool? _pinned;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _updates = _pins.changes.listen((type) {
-      if (type == widget.type) unawaited(_refresh());
-    });
-    unawaited(_refresh());
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(WebPinButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.type != widget.type) {
+      _webPins.ids(oldWidget.type).removeListener(_refresh);
+      _listen();
+    } else if (oldWidget.id != widget.id) {
+      _pinned = _webPins.ids(widget.type).value?.contains(widget.id);
+    }
+  }
+
+  void _listen() {
+    final ids = _webPins.ids(widget.type);
+    _pinned = ids.value?.contains(widget.id);
+    ids.addListener(_refresh);
+    _webPins.ensureLoaded(widget.type);
   }
 
   @override
   void dispose() {
-    unawaited(_updates.cancel());
+    _webPins.ids(widget.type).removeListener(_refresh);
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    try {
-      final pinned = await _pins.isPinned(widget.id, widget.type);
-      if (mounted && pinned != _pinned) setState(() => _pinned = pinned);
-    } catch (_) {
-      if (mounted && _pinned == null) setState(() => _pinned = false);
-    }
+  void _refresh() {
+    final pinned = _webPins.ids(widget.type).value?.contains(widget.id);
+    if (pinned != _pinned) setState(() => _pinned = pinned);
   }
 
   Future<void> _toggle() async {

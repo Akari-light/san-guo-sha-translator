@@ -11,8 +11,9 @@ class GeneralLoader {
   GeneralLoader._internal();
 
   // ── Cache Data
-  List<GeneralCard>? _cachedGenerals;
-  Map<String, SkillDTO>? _cachedSkillMap;
+  Future<List<GeneralCard>>? _generals;
+  Future<Map<String, SkillDTO>>? _skills;
+  Map<String, GeneralCard>? _byId;
 
   // ── Config
   /// To activate a file: uncomment its entry below.
@@ -34,19 +35,18 @@ class GeneralLoader {
   static const String _skillsFile = 'assets/data/skills.json';
 
   // ── Public API
-  Future<List<GeneralCard>> getGenerals() async {
-    if (_cachedGenerals != null) return _cachedGenerals!;
+  Future<List<GeneralCard>> getGenerals() =>
+      _generals ??= getSkillMap().then(_loadAllExpansions);
 
-    final skillMap = await _loadSkillMap();
-    final generals = await _loadAllExpansions(skillMap);
-
-    _cachedGenerals = generals;
-    return generals;
-  }
-
-  Future<Map<String, SkillDTO>> getSkillMap() async {
-    if (_cachedSkillMap != null) return _cachedSkillMap!;
-    return _loadSkillMap();
+  Future<Map<String, SkillDTO>> getSkillMap() {
+    if (_skills case final pending?) return pending;
+    late final Future<Map<String, SkillDTO>> pending;
+    pending = _loadSkillMap().catchError((Object error) {
+      if (identical(_skills, pending)) _skills = null;
+      debugPrint('[GeneralLoader] Failed to load skills.json: $error');
+      return <String, SkillDTO>{};
+    });
+    return _skills = pending;
   }
 
   Future<List<GeneralCard>> getVariants(String standardId) async {
@@ -61,67 +61,61 @@ class GeneralLoader {
   }
 
   Future<GeneralCard?> findById(String id) async {
-    final all = await getGenerals();
-    try {
-      return all.firstWhere((g) => g.id == id);
-    } catch (_) {
-      return null;
+    final source = getGenerals();
+    final all = await source;
+    if (!identical(_generals, source)) {
+      return all.where((card) => card.id == id).firstOrNull;
     }
+    return (_byId ??= _indexById(all))[id];
+  }
+
+  Map<String, GeneralCard> _indexById(List<GeneralCard> cards) {
+    final result = <String, GeneralCard>{};
+    for (final card in cards) {
+      result.putIfAbsent(card.id, () => card);
+    }
+    return result;
   }
 
   void clearCache() {
-    _cachedGenerals = null;
-    _cachedSkillMap = null;
+    _generals = null;
+    _skills = null;
+    _byId = null;
   }
 
   // ── Private
   Future<Map<String, SkillDTO>> _loadSkillMap() async {
-    if (_cachedSkillMap != null) return _cachedSkillMap!;
-
-    try {
-      final String response = await rootBundle.loadString(_skillsFile);
-      final Map<String, dynamic> data = json.decode(response);
-
-      _cachedSkillMap = data.map(
-        (key, value) => MapEntry(
-          key,
-          SkillDTO.fromJson(key, value as Map<String, dynamic>),
-        ),
-      );
-
-      return _cachedSkillMap!;
-    } catch (e) {
-      debugPrint('[GeneralLoader] Failed to load skills.json: $e');
-      return {};
-    }
+    final String response = await rootBundle.loadString(_skillsFile);
+    final Map<String, dynamic> data = json.decode(response);
+    return data.map(
+      (key, value) =>
+          MapEntry(key, SkillDTO.fromJson(key, value as Map<String, dynamic>)),
+    );
   }
 
   Future<List<GeneralCard>> _loadAllExpansions(
     Map<String, SkillDTO> skillMap,
   ) async {
-    final List<GeneralCard> all = [];
+    final results = await Future.wait([
+      for (final path in _expansionFiles) _loadExpansion(path, skillMap),
+    ]);
+    return results.expand((cards) => cards).toList();
+  }
 
-    for (final filePath in _expansionFiles) {
-      try {
-        final String response = await rootBundle.loadString(filePath);
-        final List<dynamic> data = json.decode(response);
-
-        final generals = data
-            .map(
-              (json) =>
-                  GeneralCard.fromJson(json as Map<String, dynamic>, skillMap),
-            )
-            .toList();
-
-        all.addAll(generals);
-        debugPrint(
-          '[GeneralLoader] Loaded ${generals.length} generals from $filePath',
-        );
-      } catch (e) {
-        debugPrint('[GeneralLoader] Failed to load $filePath: $e');
-      }
+  Future<List<GeneralCard>> _loadExpansion(
+    String path,
+    Map<String, SkillDTO> skillMap,
+  ) async {
+    try {
+      final response = await rootBundle.loadString(path);
+      final data = json.decode(response) as List<dynamic>;
+      return [
+        for (final card in data)
+          GeneralCard.fromJson(card as Map<String, dynamic>, skillMap),
+      ];
+    } catch (error) {
+      debugPrint('[GeneralLoader] Failed to load $path: $error');
+      return [];
     }
-
-    return all;
   }
 }

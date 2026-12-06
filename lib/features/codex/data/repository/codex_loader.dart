@@ -21,17 +21,27 @@ class CodexLoader {
   CodexLoader._();
   static final CodexLoader instance = CodexLoader._();
 
-  final Map<String, List<CodexEntryDTO>> _cache = {};
+  final _cache = <String, Future<List<CodexEntryDTO>>>{};
 
-  Future<List<CodexEntryDTO>> _load(_Chapter ch) async {
-    if (_cache.containsKey(ch.key)) return _cache[ch.key]!;
+  Future<List<CodexEntryDTO>> _load(_Chapter chapter) {
+    if (_cache[chapter.key] case final pending?) return pending;
+    late final Future<List<CodexEntryDTO>> pending;
+    pending = _readChapter(chapter).catchError((Object error, StackTrace stack) {
+      if (identical(_cache[chapter.key], pending)) _cache.remove(chapter.key);
+      Error.throwWithStackTrace(error, stack);
+    });
+    return _cache[chapter.key] = pending;
+  }
+
+  Future<List<CodexEntryDTO>> _readChapter(_Chapter chapter) async {
     final raw = await rootBundle
-        .loadString('assets/data/ruleset/${ch.filename}.json');
-    final entries = (jsonDecode(raw) as List<dynamic>)
-        .map((e) => CodexEntryDTO.fromJson(e as Map<String, dynamic>, ch.key))
+        .loadString('assets/data/ruleset/${chapter.filename}.json');
+    return (jsonDecode(raw) as List<dynamic>)
+        .map((entry) => CodexEntryDTO.fromJson(
+          entry as Map<String, dynamic>,
+          chapter.key,
+        ))
         .toList();
-    _cache[ch.key] = entries;
-    return entries;
   }
 
   Future<List<CodexEntryDTO>> getChapter(String key) async {

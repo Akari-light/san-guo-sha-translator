@@ -51,14 +51,19 @@ class _WebReaderState extends State<WebReader> {
   bool _bilingual = false;
   bool _showTerms = false;
   bool _showEditions = false;
-  late final _allGenerals = GeneralLoader().getGenerals();
+  List<GeneralCard> _editions = const [];
   bool get _chinese => context.chinese;
 
   Future<Object?> _load() async {
     final id = widget.location.id!;
+    if (widget.location.category == SearchCategory.generals) {
+      final loader = GeneralLoader();
+      final card = await loader.findById(id);
+      if (card != null) _editions = await loader.getVariants(card.standardId);
+      return card;
+    }
     return switch (widget.location.category) {
-      SearchCategory.generals ||
-      SearchCategory.skills => GeneralLoader().findById(id),
+      SearchCategory.generals || SearchCategory.skills => null,
       SearchCategory.cards => LibraryLoader().findById(id),
       SearchCategory.rules =>
         (await CodexLoader.instance.getAll())
@@ -601,6 +606,7 @@ class _WebReaderState extends State<WebReader> {
             _chinese ? '${card.health} 点体力' : '${card.health} HP',
         ],
         tools: _readerTools(card),
+        editions: _showEditions ? _editionChoices(card) : null,
         heading: _chinese ? '技能' : 'Skills & abilities',
         paragraphs: [
           for (final (index, _) in card.skills.indexed) _skill(card, index),
@@ -629,6 +635,7 @@ class _WebReaderState extends State<WebReader> {
     required List<Widget> paragraphs,
     required List<Widget> tail,
     Widget? tools,
+    Widget? editions,
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final theme = Theme.of(context);
@@ -784,7 +791,7 @@ class _WebReaderState extends State<WebReader> {
             ),
             toolsRow,
           ],
-          if (_showEditions && tools != null) _editionChoices,
+          ?editions,
           const SizedBox(height: 16),
           if (_showTerms && sideTerms)
             Row(
@@ -821,59 +828,37 @@ class _WebReaderState extends State<WebReader> {
     ),
   );
 
-  List<GeneralCard> _family(List<GeneralCard>? all, GeneralCard card) =>
-      (all ?? const <GeneralCard>[])
-          .where(
-            (other) =>
-                card.standardId.isNotEmpty &&
-                other.standardId == card.standardId,
-          )
-          .toList();
-
-  Widget _readerTools(GeneralCard card) => FutureBuilder<List<GeneralCard>>(
-    future: _allGenerals,
-    builder: (context, snapshot) {
-      final editions = _family(snapshot.data, card);
-      if (editions.length < 2) return const SizedBox.shrink();
-      return Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          OutlinedButton.icon(
-            onPressed: () => setState(() => _showEditions = !_showEditions),
-            icon: Icon(_showEditions ? Icons.expand_less : Icons.expand_more),
-            label: Text(
-              _chinese
-                  ? '版本 (${editions.length})'
-                  : 'Editions (${editions.length})',
-            ),
+  Widget? _readerTools(GeneralCard card) {
+    if (_editions.length < 2) return null;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        OutlinedButton.icon(
+          onPressed: () => setState(() => _showEditions = !_showEditions),
+          icon: Icon(_showEditions ? Icons.expand_less : Icons.expand_more),
+          label: Text(
+            _chinese
+                ? '版本 (${_editions.length})'
+                : 'Editions (${_editions.length})',
           ),
-          TextButton.icon(
-            onPressed: () => _compareEditions(card, editions),
-            icon: const Icon(Icons.compare_arrows, size: 19),
-            label: Text(_chinese ? '对比版本' : 'Compare editions'),
-          ),
-        ],
-      );
-    },
-  );
+        ),
+        TextButton.icon(
+          onPressed: () => _compareEditions(card, _editions),
+          icon: const Icon(Icons.compare_arrows, size: 19),
+          label: Text(_chinese ? '对比版本' : 'Compare editions'),
+        ),
+      ],
+    );
+  }
 
-  Widget get _editionChoices => FutureBuilder<List<GeneralCard>>(
-    future: _allGenerals,
-    builder: (context, snapshot) {
-      final card = snapshot.data
-          ?.where((entry) => entry.id == widget.location.id)
-          .firstOrNull;
-      if (card == null) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: _editionPicker(_family(snapshot.data, card), card.id, (id) {
-          setState(() => _showEditions = false);
-          if (id != card.id) widget.onEdition?.call(id);
-        }),
-      );
-    },
+  Widget _editionChoices(GeneralCard card) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: _editionPicker(_editions, card.id, (id) {
+      setState(() => _showEditions = false);
+      if (id != card.id) widget.onEdition?.call(id);
+    }),
   );
 
   Widget _editionPicker(

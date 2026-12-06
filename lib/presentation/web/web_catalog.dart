@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show SliverConstraints;
 
 import '../../core/models/expansion.dart';
 import '../../core/services/pin_service.dart';
@@ -24,7 +23,7 @@ typedef _GalleryItem = ({
   Expansion? expansion,
 });
 
-typedef _GridGeometry = ({int columns, double stride, double start});
+typedef _GridGeometry = ({int columns, double stride});
 typedef _GalleryPosition = ({_GridGeometry geometry, double offset});
 
 enum _Sort { defaultOrder, name, cardId, power }
@@ -58,6 +57,8 @@ class _WebCatalogState extends State<WebCatalog> {
   final _showBackToTop = ValueNotifier(false);
   final _controlRevision = ValueNotifier(0);
   List<_GalleryItem> _shown = [];
+  List<Object>? _shownSource;
+  int _shownRevision = -1;
   String? _filterAnchor;
   bool _filterChanged = false;
   double _anchorFraction = 0;
@@ -291,9 +292,8 @@ class _WebCatalogState extends State<WebCatalog> {
     _filterChanged = true;
     if (_grid case final grid?
         when _scroll.hasClients &&
-            _scroll.offset >= grid.start &&
             _shown.isNotEmpty) {
-      final row = (_scroll.offset - grid.start) / grid.stride;
+      final row = _scroll.offset / grid.stride;
       final first = (row.floor() * grid.columns).clamp(0, _shown.length - 1);
       _filterAnchor = _shown[first].id;
       _anchorFraction = row % 1;
@@ -307,6 +307,16 @@ class _WebCatalogState extends State<WebCatalog> {
   }
 
   List<_GalleryItem> _visible(List<Object> all) {
+    if (!identical(all, _shownSource) ||
+        _shownRevision != _controlRevision.value) {
+      _shown = _filterAndSort(all);
+      _shownSource = all;
+      _shownRevision = _controlRevision.value;
+    }
+    return _shown;
+  }
+
+  List<_GalleryItem> _filterAndSort(List<Object> all) {
     if (_generals) {
       final order = switch (_sort) {
         _Sort.defaultOrder => GeneralSortOrder.none,
@@ -392,11 +402,13 @@ class _WebCatalogState extends State<WebCatalog> {
       }
       final all = snapshot.data ?? [];
       final visible = _visible(all);
-      _shown = visible;
+      if (visible.isEmpty) _grid = null;
       return LayoutBuilder(
         builder: (context, size) {
           final gutter = size.maxWidth >= 900 ? 34.0 : 16.0;
           final wide = size.maxWidth - 2 * gutter >= _minInlineWidth;
+          final galleryWidth = size.maxWidth - 2 * gutter -
+              (wide ? _filterWidth + _filterGap : 0);
           final theme = Theme.of(context);
           final tint = _generals ? WebTint.lavender : WebTint.peach;
           return Padding(
@@ -487,13 +499,10 @@ class _WebCatalogState extends State<WebCatalog> {
                                                   ),
                                                 ),
                                               )
-                                            : SliverLayoutBuilder(
-                                                builder: (context, constraints) =>
-                                                    _gallery(
-                                                      constraints,
-                                                      visible,
-                                                      desktopTiles: wide,
-                                                    ),
+                                            : _gallery(
+                                                galleryWidth,
+                                                visible,
+                                                desktopTiles: wide,
                                               ),
                                       ),
                                     ],
@@ -765,16 +774,14 @@ class _WebCatalogState extends State<WebCatalog> {
   }
 
   Widget _gallery(
-    SliverConstraints constraints,
+    double width,
     List<_GalleryItem> items, {
     required bool desktopTiles,
   }) {
     const gap = _tileGap;
-    final width = constraints.crossAxisExtent;
     final minWidth = desktopTiles || width >= 650 ? _desktopTileWidth : 135;
-    final available = width;
-    final columns = ((available + gap) / (minWidth + gap)).floor().clamp(1, 12);
-    final cell = ((available - (columns - 1) * gap) / columns).clamp(
+    final columns = ((width + gap) / (minWidth + gap)).floor().clamp(1, 12);
+    final cell = ((width - (columns - 1) * gap) / columns).clamp(
       0.0,
       240.0,
     );
@@ -785,7 +792,6 @@ class _WebCatalogState extends State<WebCatalog> {
     _adjustScroll(
       columns: columns,
       stride: extent + gap,
-      start: constraints.precedingScrollExtent,
       items: items,
     );
     return SliverPadding(
@@ -801,6 +807,7 @@ class _WebCatalogState extends State<WebCatalog> {
         itemBuilder: (context, index) {
           final item = items[index];
           return _GalleryTile(
+            key: ValueKey(item.id),
             item: item,
             general: _generals,
             accent: _groupColor(item.group),
@@ -820,11 +827,10 @@ class _WebCatalogState extends State<WebCatalog> {
   void _adjustScroll({
     required int columns,
     required double stride,
-    required double start,
     required List<_GalleryItem> items,
   }) {
     final previous = _grid;
-    final next = (columns: columns, stride: stride, start: start);
+    final next = (columns: columns, stride: stride);
     _grid = next;
     if (_adjustScheduled || !_scroll.hasClients) return;
     final offset = _scroll.offset;
@@ -838,13 +844,13 @@ class _WebCatalogState extends State<WebCatalog> {
       final index = items.indexWhere((item) => item.id == _filterAnchor);
       target = index < 0
           ? 0
-          : start + (index ~/ columns + _anchorFraction) * stride;
+          : (index ~/ columns + _anchorFraction) * stride;
       _filterAnchor = null;
     }
     if (target == null &&
         previous != null &&
         previous != next &&
-        offset > previous.start) {
+        offset > 0) {
       target = _offsetForGrid(offset, previous, next);
     }
     if (target == null) return;
@@ -865,10 +871,10 @@ class _WebCatalogState extends State<WebCatalog> {
     _GridGeometry previous,
     _GridGeometry next,
   ) {
-    if (offset <= previous.start) return offset.clamp(0.0, next.start);
-    final row = (offset - previous.start) / previous.stride;
+    if (offset <= 0) return 0;
+    final row = offset / previous.stride;
     final firstItem = row.floor() * previous.columns;
-    return next.start + (firstItem ~/ next.columns + (row % 1)) * next.stride;
+    return (firstItem ~/ next.columns + (row % 1)) * next.stride;
   }
 }
 
@@ -952,6 +958,7 @@ class _ExpansionFilterToken extends StatelessWidget {
 
 class _GalleryTile extends StatelessWidget {
   const _GalleryTile({
+    super.key,
     required this.item,
     required this.general,
     required this.selected,
