@@ -779,26 +779,181 @@ class _WebReaderState extends State<WebReader> {
         image: _skin?.imagePath ?? card.imagePath,
         id: card.id,
         accent: AppTheme.factionColor(card.faction),
-        tint: switch (card.faction) {
-          'Shu' => WebTint.peach,
-          'Wu' => WebTint.mint,
-          'God' => WebTint.amber,
-          _ => WebTint.lavender,
-        },
-        metadata: [
-          _text(card.expansion.labelEn, card.expansion.labelCn),
-          _text(card.faction, card.factionCn),
-        ],
-        tools: _readerTools(card),
-        editions: _showEditions ? _editionChoices(card) : null,
+        tint: WebTint.lavender,
+        metadata: const [],
+        general: card,
         heading: _chinese ? '技能' : 'Skills & abilities',
         paragraphs: [
           for (final (index, _) in card.skills.indexed) _skill(card, index),
         ],
-        profile: pinnedPortrait ? null : _generalProfile(card),
         faq: card.faq,
         references: _referenceSection(card),
       );
+
+  Widget _generalHeader(GeneralCard card, {required bool pinnedPortrait}) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final theme = Theme.of(context);
+          final colors = theme.colorScheme;
+          final faction = AppTheme.factionColor(card.faction);
+          final expansion = AppTheme.expansionColor(card.expansion);
+          final name = _text(card.nameEn, card.nameCn);
+          final alternate = _chinese ? card.nameEn : card.nameCn;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                colors: [
+                  Color.alphaBlend(faction.withValues(alpha: .10), colors.surface),
+                  theme.scaffoldBackgroundColor,
+                ],
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(constraints.maxWidth >= 520 ? 20 : 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!pinnedPortrait) ...[
+                        SizedBox(
+                          width: constraints.maxWidth < 380 ? 62 : 86,
+                          child: _portrait(_skin?.imagePath ?? card.imagePath, name),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                name,
+                                style: theme.textTheme.headlineLarge?.copyWith(
+                                  fontSize: constraints.maxWidth >= 520 ? 38 : 25,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.12,
+                                ),
+                              ),
+                            ),
+                            if (alternate.isNotEmpty && alternate != name)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  alternate,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 9),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xff191919),
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(
+                                            color: expansion.withValues(alpha: .55),
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 3,
+                                          ),
+                                          child: Text(
+                                            card.expansion.badge,
+                                            style: theme.textTheme.labelSmall?.copyWith(
+                                              color: expansion,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      _text(card.expansion.labelEn, card.expansion.labelCn),
+                                      style: theme.textTheme.labelLarge,
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  _text(card.faction, card.factionCn),
+                                  style: theme.textTheme.labelMedium,
+                                ),
+                                Text(
+                                  card.id,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      WebPinButton(
+                        key: ValueKey(card.id),
+                        id: card.id,
+                        type: PinType.general,
+                      ),
+                    ],
+                  ),
+                  if (!pinnedPortrait) _generalProfile(card),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _bilingualButton(),
+                      if (_editions.length > 1)
+                        Semantics(
+                          expanded: _showEditions,
+                          child: OutlinedButton.icon(
+                            onPressed: () => setState(() => _showEditions = !_showEditions),
+                            icon: Icon(
+                              _showEditions ? Icons.expand_less : Icons.expand_more,
+                              size: 17,
+                            ),
+                            label: Text(
+                              _chinese
+                                  ? '版本 (${_editions.length})'
+                                  : 'Editions (${_editions.length})',
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (_showEditions && _editions.length > 1) _editionChoices(card),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+
+  Widget _bilingualButton() => Semantics(
+    toggled: _bilingual,
+    child: TextButton.icon(
+      onPressed: () => setState(() => _bilingual = !_bilingual),
+      icon: Icon(_bilingual ? Icons.check : Icons.translate, size: 16),
+      label: Text(_chinese ? '双语' : 'Bilingual'),
+    ),
+  );
 
   Widget _cardLayout({
     required bool pinnedPortrait,
@@ -815,9 +970,7 @@ class _WebReaderState extends State<WebReader> {
     required List<Map<String, String>> faq,
     required Widget references,
     bool horizontal = false,
-    Widget? profile,
-    Widget? tools,
-    Widget? editions,
+    GeneralCard? general,
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final theme = Theme.of(context);
@@ -881,8 +1034,9 @@ class _WebReaderState extends State<WebReader> {
                     ),
                   ),
                 ),
-              for (final item in metadata.skip(1).toSet().difference({metadata.first}))
-                Text(item, style: theme.textTheme.labelMedium),
+              for (final item in metadata.skip(1).toSet())
+                if (item != metadata.firstOrNull)
+                  Text(item, style: theme.textTheme.labelMedium),
               Text(
                 id,
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -958,48 +1112,45 @@ class _WebReaderState extends State<WebReader> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           WebPinButton(key: ValueKey((id, pinType)), id: id, type: pinType),
-          TextButton.icon(
-            onPressed: () => setState(() => _bilingual = !_bilingual),
-            icon: Icon(_bilingual ? Icons.check : Icons.translate, size: 16),
-            label: Text(_chinese ? '双语' : 'Bilingual'),
-          ),
-          ?tools,
+          _bilingualButton(),
         ],
       );
       final content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: LinearGradient(
-                colors: [
-                  Color.alphaBlend(
-                    tint.ink(context).withValues(alpha: .095),
-                    tint.surface(context),
-                  ),
-                  theme.scaffoldBackgroundColor,
-                ],
-                stops: const [0, .94],
+          if (general != null)
+            _generalHeader(general, pinnedPortrait: pinnedPortrait)
+          else ...[
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: LinearGradient(
+                  colors: [
+                    Color.alphaBlend(
+                      tint.ink(context).withValues(alpha: .095),
+                      tint.surface(context),
+                    ),
+                    theme.scaffoldBackgroundColor,
+                  ],
+                  stops: const [0, .94],
+                ),
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(wide ? 19 : 12),
+                child: wide
+                    ? identity
+                    : Row(
+                        children: [
+                          art,
+                          const SizedBox(width: 13),
+                          Expanded(child: identity),
+                        ],
+                      ),
               ),
             ),
-            child: Padding(
-              padding: EdgeInsets.all(wide ? 19 : 12),
-              child: wide
-                  ? identity
-                  : Row(
-                      children: [
-                        art,
-                        const SizedBox(width: 13),
-                        Expanded(child: identity),
-                      ],
-                    ),
-            ),
-          ),
-          ?profile,
-          const SizedBox(height: 6),
-          toolsRow,
-          ?editions,
+            const SizedBox(height: 6),
+            toolsRow,
+          ],
           Wrap(
             spacing: 3,
             children: [
@@ -1055,37 +1206,26 @@ class _WebReaderState extends State<WebReader> {
     ),
   );
 
-  Widget? _readerTools(GeneralCard card) {
-    if (_editions.length < 2) return null;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
+  Widget _editionChoices(GeneralCard card) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OutlinedButton.icon(
-          onPressed: () => setState(() => _showEditions = !_showEditions),
-          icon: Icon(_showEditions ? Icons.expand_less : Icons.expand_more),
-          label: Text(
-            _chinese
-                ? '版本 (${_editions.length})'
-                : 'Editions (${_editions.length})',
+        const Divider(height: 1),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            onPressed: () => _compareEditions(card, _editions),
+            icon: const Icon(Icons.compare_arrows, size: 19),
+            label: Text(_chinese ? '对比版本' : 'Compare editions'),
           ),
         ),
-        TextButton.icon(
-          onPressed: () => _compareEditions(card, _editions),
-          icon: const Icon(Icons.compare_arrows, size: 19),
-          label: Text(_chinese ? '对比版本' : 'Compare editions'),
-        ),
+        _editionPicker(_editions, card.id, (id) {
+          setState(() => _showEditions = false);
+          if (id != card.id) widget.onEdition?.call(id);
+        }),
       ],
-    );
-  }
-
-  Widget _editionChoices(GeneralCard card) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: _editionPicker(_editions, card.id, (id) {
-      setState(() => _showEditions = false);
-      if (id != card.id) widget.onEdition?.call(id);
-    }),
+    ),
   );
 
   Widget _editionPicker(
