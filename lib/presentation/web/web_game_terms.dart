@@ -1,89 +1,37 @@
 import 'package:flutter/material.dart';
 
+import '../../features/reference/domain/card_game_terms.dart';
 import 'web_language.dart';
 
-const _topics = [
-  (
-    'Last Resort',
-    '背水',
-    'You can choose Last Resort only if you can carry out its consequence. Resolve the other listed options in order before applying that consequence.',
-    '能够执行背水的后果时才可选择背水。依次执行其余选项，再执行背水的后果。',
-  ),
-  (
-    'Cooperation',
-    '协力',
-    'Choose a shared goal with another character: deal at least 4 damage, draw at least 8 cards, discard cards of all four suits, or use or play cards of all four suits. Combine your progress until the skill’s deadline. If you meet the goal, resolve the reward specified by the skill.',
-    '与另一名角色选择一项共同目标：合计造成至少4点伤害、摸至少8张牌、弃置四种花色的牌，或使用或打出四种花色的牌。在技能规定的时限内合计进度，达成后结算该技能的协力奖励。',
-  ),
-  (
-    'Use / Play',
-    '使用 / 打出',
-    'Using a card starts its use resolution. Playing a card supplies it when an effect asks for it, without starting use resolution. For example, you use [Dodge] against [Kill], and play [Kill] during a [Duel].',
-    '使用牌会进行使用结算；打出牌是按规则或效果的要求提供牌，不进行使用结算。例如，应对【杀】时使用【闪】；结算【决斗】时打出【杀】。',
-  ),
-  (
-    'HP / damage',
-    '体力 / 伤害',
-    'Losing HP does not create a damage event, so it does not trigger skills that require taking damage. Recovery stops at your Max HP.',
-    '失去体力不会产生伤害事件，因此不会触发要求受到伤害的技能。回复体力不能使体力值超过体力上限。',
-  ),
-  (
-    'Distance / Attack Range',
-    '距离 / 攻击范围',
-    'Distance is measured between two characters. Attack Range is how far your [Kill] can normally reach. Cards and skills can modify them.',
-    '距离是两名角色之间的距离。攻击范围决定你的【杀】通常能指定多远的目标。牌和技能可以改变它们。',
-  ),
-  (
-    'Locked Skill',
-    '锁定技',
-    'Apply a Locked Skill when its conditions are met. Follow the full skill text to determine exactly what happens.',
-    '满足条件时须执行锁定技。具体操作以完整的技能描述为准。',
-  ),
-  (
-    'Lord Skill',
-    '主公技',
-    'In Identity mode, you can use a Lord Skill when you are the Lord. Follow the rules of the selected mode.',
-    '身份模式中，角色为主公时可以使用主公技。其他模式按该模式的规则执行。',
-  ),
-  (
-    'Substitute / Replace and keep',
-    '代替 / 替换',
-    'In both cases the new card takes the old card’s place. Substitute moves the old card to the Discard Pile. Replace and keep adds it to your hand.',
-    '两种操作都将新牌置入旧牌所在的区域。代替时，旧牌置入弃牌堆；替换时，旧牌加入你的手牌。',
-  ),
-  (
-    'Show / Reveal',
-    '展示 / 亮出',
-    'A shown card returns to its prior visibility after everyone sees it. A revealed card stays face up. A card revealed from the top of the Draw Pile moves into the Processing Zone.',
-    '展示的牌供所有人查看后恢复原来的可见状态。亮出的牌保持正面朝上；从牌堆顶亮出的牌置入处理区。',
-  ),
-  (
-    'Hand Limit',
-    '手牌上限',
-    'Your Hand Limit is normally your current HP. In your Discard Phase, discard down to that limit. Follow any card or skill effects that change it.',
-    '手牌上限通常等于当前体力值。弃牌阶段将手牌弃至该上限。牌或技能可以改变上限。',
-  ),
-];
-
-/// Topic selection follows the reference companion's reading guide.
 class WebGameTerms extends StatelessWidget {
-  const WebGameTerms({super.key, required this.onClose});
+  const WebGameTerms({
+    super.key,
+    required this.terms,
+    required this.onClose,
+    required this.onSource,
+  });
 
+  final List<CardGameTerm> terms;
   final VoidCallback onClose;
+  final ValueChanged<String> onSource;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: theme.colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: theme.dividerColor),
-        borderRadius: BorderRadius.circular(17),
+    final colors = theme.colorScheme;
+    final ochre = theme.brightness == Brightness.dark
+        ? const Color(0xFFD4B895)
+        : const Color(0xFF70501C);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          const Color(0xFFC08E3A).withValues(alpha: .11),
+          colors.surface,
+        ),
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 9),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -92,31 +40,37 @@ class WebGameTerms extends StatelessWidget {
                 Expanded(
                   child: Text(
                     context.chinese ? '游戏术语' : 'Game terms',
-                    style: theme.textTheme.titleMedium,
+                    style: theme.textTheme.titleMedium?.copyWith(color: ochre),
+                    semanticsLabel: context.chinese ? '卡牌相关术语' : 'Terms for this card',
                   ),
                 ),
                 IconButton(
                   onPressed: onClose,
                   tooltip: context.chinese ? '关闭游戏术语' : 'Close game terms',
-                  icon: const Icon(Icons.close, size: 20),
+                  icon: const Icon(Icons.close, size: 19),
                 ),
               ],
             ),
-            for (final (en, cn, explanation, chinese) in _topics) ...[
-              const Divider(height: 1),
-              ExpansionTile(
-                key: PageStorageKey('game-term-$en'),
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.fromLTRB(8, 0, 10, 12),
-                shape: const Border(),
-                collapsedShape: const Border(),
-                title: Text('$en  $cn', style: theme.textTheme.bodyMedium),
-                children: [
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(context.chinese ? chinese : explanation),
+            for (final term in terms) ...[
+              const Divider(height: 14),
+              Text(
+                context.name(term.nameEn, term.nameCn),
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                context.name(term.detailEn, term.detailCn),
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () => onSource(term.source.anchor),
+                  child: Text(
+                    context.name(term.source.label.$1, term.source.label.$2),
+                    textAlign: TextAlign.start,
                   ),
-                ],
+                ),
               ),
             ],
           ],

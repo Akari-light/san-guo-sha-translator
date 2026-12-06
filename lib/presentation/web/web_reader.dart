@@ -11,6 +11,7 @@ import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/library/data/models/library_dto.dart';
 import '../../features/library/data/repository/library_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
+import '../../features/reference/domain/card_game_terms.dart';
 import '../../features/reference/services/resolver_service.dart';
 import '../shared/reference_text.dart';
 import '../shared/codex_rule_block_widget.dart';
@@ -46,6 +47,10 @@ class _WebReaderState extends State<WebReader> {
   late Future<Object?> _entry = _load();
   final _scroll = ScrollController();
   final _skillKeys = <int, GlobalKey>{};
+  final _rulingKeys = <int, GlobalKey>{};
+  final _effectsKey = GlobalKey();
+  var _gameTerms = <CardGameTerm>[];
+  final _rulingControllers = <int, ExpansibleController>{};
   int? _lastTarget;
   bool _jumped = false;
   bool _bilingual = false;
@@ -59,12 +64,38 @@ class _WebReaderState extends State<WebReader> {
     if (widget.location.category == SearchCategory.generals) {
       final loader = GeneralLoader();
       final card = await loader.findById(id);
-      if (card != null) _editions = await loader.getVariants(card.standardId);
+      if (card != null) {
+        _editions = await loader.getVariants(card.standardId);
+        _gameTerms = cardGameTerms(card.id, [
+          for (final (index, skill) in card.skills.indexed)
+            (
+              label: (skill.nameEn, skill.nameCn),
+              en: '${switch (skill.skillType) { SkillType.locked => "Locked Skill. ", SkillType.lord => "Lord Skill. ", _ => "" }}${skill.descriptionEn}',
+              cn: '${skill.skillType.labelCn} ${skill.descriptionCn}',
+              anchor: 'skill:$index',
+            ),
+          ..._rulingSources(card.faq),
+        ]);
+      }
+      return card;
+    }
+    if (widget.location.category == SearchCategory.cards) {
+      final card = await LibraryLoader().findById(id);
+      if (card != null) {
+        _gameTerms = cardGameTerms(id, [
+          (
+            label: ('Card effect', '效果'),
+            en: card.effectEn.join('\n'),
+            cn: card.effectCn.join('\n'),
+            anchor: 'effect',
+          ),
+          ..._rulingSources(card.faq),
+        ]);
+      }
       return card;
     }
     return switch (widget.location.category) {
-      SearchCategory.generals || SearchCategory.skills => null,
-      SearchCategory.cards => LibraryLoader().findById(id),
+      SearchCategory.generals || SearchCategory.skills || SearchCategory.cards => null,
       SearchCategory.rules =>
         (await CodexLoader.instance.getAll())
             .where((entry) => entry.id == id)
@@ -73,8 +104,46 @@ class _WebReaderState extends State<WebReader> {
     };
   }
 
+  Iterable<GameTermSource> _rulingSources(List<Map<String, String>> entries) =>
+      entries.indexed.map((item) {
+        final (index, ruling) = item;
+        return (
+          label: (ruling['q_en'] ?? '', ruling['q_cn'] ?? ''),
+          en: ruling['a_en'] ?? '',
+          cn: ruling['a_cn'] ?? '',
+          anchor: 'ruling:$index',
+        );
+      });
+
+  void _openTermSource(String anchor) {
+    final parts = anchor.split(':');
+    final index = parts.length == 2 ? int.tryParse(parts[1]) : null;
+    if (parts.first == 'skill' && index != null && widget.onSkill != null &&
+        widget.location.skillIndex != index) {
+      widget.onSkill!(index);
+      return;
+    }
+    final key = switch (parts.first) {
+      'skill' => _skillKeys[index],
+      'ruling' => _rulingKeys[index],
+      _ => _effectsKey,
+    };
+    if (parts.first == 'ruling' && index != null) {
+      _rulingControllers[index]?.expand();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final destination = key?.currentContext;
+      if (mounted && destination != null) {
+        Scrollable.ensureVisible(destination, alignment: .05);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    for (final controller in _rulingControllers.values) {
+      controller.dispose();
+    }
     _scroll.dispose();
     super.dispose();
   }
@@ -711,6 +780,8 @@ class _WebReaderState extends State<WebReader> {
         ],
       );
       final terms = WebGameTerms(
+        terms: _gameTerms,
+        onSource: _openTermSource,
         onClose: () => setState(() => _showTerms = false),
       );
       final reading = Column(
@@ -721,8 +792,8 @@ class _WebReaderState extends State<WebReader> {
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             children: [
-              Text(heading, style: theme.textTheme.headlineSmall),
-              OutlinedButton.icon(
+              Text(heading, key: _effectsKey, style: theme.textTheme.headlineSmall),
+              if (_gameTerms.isNotEmpty) OutlinedButton.icon(
                 onPressed: () => setState(() => _showTerms = !_showTerms),
                 icon: const Icon(Icons.menu_book_outlined, size: 17),
                 label: Text(_chinese ? '游戏术语' : 'Game terms'),
@@ -1317,7 +1388,8 @@ class _WebReaderState extends State<WebReader> {
     for (final (index, entry) in entries.indexed) ...[
       const Divider(height: 1),
       ExpansionTile(
-        key: ValueKey(index),
+        key: _rulingKeys.putIfAbsent(index, GlobalKey.new),
+        controller: _rulingControllers.putIfAbsent(index, ExpansibleController.new),
         tilePadding: EdgeInsets.zero,
         childrenPadding: const EdgeInsets.only(bottom: 12),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
