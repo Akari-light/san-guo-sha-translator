@@ -87,7 +87,8 @@ class _FuzzyName {
       (_compact?.contains(query) ?? false) ||
       (_spaced?.contains(query) ?? false) ||
       profile.similarity(_literal) >= FuzzyMatcher.fuzzyThreshold ||
-      (_romanized != null && profile.similarity(_romanized!) >= FuzzyMatcher.fuzzyThreshold);
+      (_romanized != null &&
+          profile.similarity(_romanized) >= FuzzyMatcher.fuzzyThreshold);
 }
 
 class ReferenceSearchIndex {
