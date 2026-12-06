@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/services/pin_service.dart';
+import '../../core/models/expansion.dart';
 import '../../core/models/skill_dto.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/codex/data/models/codex_entry_dto.dart';
@@ -912,16 +913,24 @@ class _WebReaderState extends State<WebReader> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                name,
-                                style: theme.textTheme.headlineLarge?.copyWith(
-                                  fontSize: constraints.maxWidth >= 520 ? 46 : 32,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.16,
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    name,
+                                    style: theme.textTheme.headlineLarge?.copyWith(
+                                      fontSize: constraints.maxWidth >= 520 ? 46 : 32,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.16,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                _expansionToken(card.expansion),
+                              ],
                             ),
                             if (subtitle.isNotEmpty && subtitle != name)
                               Padding(
@@ -1251,111 +1260,180 @@ class _WebReaderState extends State<WebReader> {
     ),
   );
 
-  Widget _editionChoices(GeneralCard card) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Divider(height: 1),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TextButton.icon(
-            onPressed: () => _compareEditions(card, _editions),
-            icon: const Icon(Icons.compare_arrows, size: 19),
-            label: Text(_chinese ? '对比版本' : 'Compare editions'),
+  Widget _expansionToken(Expansion expansion) {
+    final label = _text(expansion.labelEn, expansion.labelCn);
+    final theme = Theme.of(context);
+    final color = AppTheme.expansionColor(expansion);
+    return Tooltip(
+      message: label,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xff191919),
+            border: Border.all(color: color.withValues(alpha: .60)),
+            borderRadius: BorderRadius.circular(7),
           ),
-        ),
-        _editionPicker(_editions, card.id, (id) {
-          setState(() => _showEditions = false);
-          if (id != card.id) widget.onEdition?.call(id);
-        }),
-      ],
-    ),
-  );
-
-  Widget _editionPicker(
-    List<GeneralCard> editions,
-    String selected,
-    ValueChanged<String> onPick,
-  ) => LayoutBuilder(
-    builder: (context, size) {
-      final theme = Theme.of(context);
-      final columns = (size.maxWidth / 145).floor().clamp(2, 5);
-      return Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final edition in editions)
-            SizedBox(
-              width: (size.maxWidth - (columns - 1) * 8) / columns,
-              child: Material(
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  side: BorderSide(
-                    color: edition.id == selected
-                        ? theme.colorScheme.primary
-                        : theme.dividerColor,
-                    width: edition.id == selected ? 2 : 1,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Semantics(
-                  selected: edition.id == selected,
-                  child: InkWell(
-                    onTap: () => onPick(edition.id),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(
-                          height: 63,
-                          child: WebArtwork(
-                            edition.imagePath,
-                            fit: BoxFit.cover,
-                            alignment: const Alignment(0, -.6),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(9),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _text(
-                                  edition.expansion.labelEn,
-                                  edition.expansion.labelCn,
-                                ),
-                                style: theme.textTheme.titleSmall,
-                              ),
-                              Text(
-                                edition.id,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  fontFamily: 'monospace',
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                edition.skills
-                                    .take(2)
-                                    .map(
-                                      (skill) =>
-                                          _text(skill.nameEn, skill.nameCn),
-                                    )
-                                    .join(' · '),
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(
+              expansion.badge,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
               ),
             ),
-        ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _editionChoices(GeneralCard card) => LayoutBuilder(
+    builder: (context, size) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      const gap = 8.0;
+      const padding = 10.0;
+      final columns = size.maxWidth >= 540 ? 2 : 1;
+      final itemWidth = (size.maxWidth - 2 * padding - gap * (columns - 1)) / columns;
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(padding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: gap,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 5),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          _chinese ? '切换版本' : 'Switch edition',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _compareEditions(card, _editions),
+                      icon: const Icon(Icons.compare_arrows, size: 18),
+                      label: Text(_chinese ? '对比版本' : 'Compare editions'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final edition in _editions)
+                      SizedBox(
+                        width: itemWidth,
+                        child: _editionOption(edition, active: edition.id == card.id),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     },
   );
+
+  Widget _editionOption(GeneralCard edition, {required bool active}) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final skills = edition.skills
+        .take(2)
+        .map((skill) => _text(skill.nameEn, skill.nameCn))
+        .join(' · ');
+    return Semantics(
+      button: true,
+      selected: active,
+      child: Material(
+        color: active
+            ? Color.alphaBlend(colors.primary.withValues(alpha: .10), colors.surface)
+            : colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
+          side: BorderSide(
+            color: active ? colors.primary.withValues(alpha: .55) : colors.outlineVariant,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            setState(() => _showEditions = false);
+            if (!active) widget.onEdition?.call(edition.id);
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox(
+                    width: 40,
+                    height: 54,
+                    child: WebArtwork(edition.imagePath, fit: BoxFit.cover),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _text(edition.expansion.labelEn, edition.expansion.labelCn),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        edition.id,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (skills.isNotEmpty)
+                        Text(
+                          skills,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (active) ...[
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: _chinese ? '当前版本' : 'Current edition',
+                    excludeFromSemantics: true,
+                    child: Icon(Icons.check_circle_outline, color: colors.primary, size: 18),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _compareEditions(GeneralCard card, List<GeneralCard> editions) =>
       showDialog<void>(
