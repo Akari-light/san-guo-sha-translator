@@ -854,7 +854,6 @@ class _BrowseLink extends StatelessWidget {
               children: [
                 if (artwork case final artwork?)
                   Positioned.fill(
-                    left: size.maxWidth * .34,
                     child: ShaderMask(
                       blendMode: BlendMode.dstIn,
                       shaderCallback: (rect) => const LinearGradient(
@@ -863,9 +862,13 @@ class _BrowseLink extends StatelessWidget {
                           Colors.black54,
                           Colors.black,
                         ],
-                        stops: [0, .46, .86],
+                        // Keep the leading artwork edge in the transparent band.
+                        stops: [.36, .64, .91],
                       ).createShader(rect),
-                      child: artwork,
+                      child: Padding(
+                        padding: EdgeInsets.only(left: size.maxWidth * .34),
+                        child: artwork,
+                      ),
                     ),
                   )
                 else if (rulebook)
