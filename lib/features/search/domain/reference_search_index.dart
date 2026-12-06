@@ -29,18 +29,7 @@ class SearchEntry {
     this.image,
     this.skillIndex,
     String keywords = '',
-  }) : _names = [
-         _normalize(english),
-         _normalize(chinese),
-         _normalize(
-           PinyinHelper.getPinyin(
-             chinese,
-             separator: ' ',
-             format: PinyinFormat.WITHOUT_TONE,
-           ),
-         ),
-       ],
-       _id = _normalize(id),
+  }) : _id = _normalize(id),
        _keywords = _normalize('$keywords $definition $original');
 
   final SearchCategory category;
@@ -57,13 +46,49 @@ class SearchEntry {
   final String original;
   final String? image;
   final int? skillIndex;
-  final List<String> _names;
+  late final _names = [
+    _normalize(english),
+    _normalize(chinese),
+    _spacedPinyin,
+  ].where((name) => name.isNotEmpty).toList(growable: false);
+  late final _spacedPinyin = _normalize(_pinyin(chinese, ' '));
+  late final _compactPinyin = _spacedPinyin.replaceAll(' ', '');
+  late final _fuzzyNames = _names.map(_FuzzyName.new).toList(growable: false);
   final String _id;
   final String _keywords;
 }
 
+final _whitespace = RegExp(r'\s+');
+
 String _normalize(String value) =>
-    value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    value.trim().toLowerCase().replaceAll(_whitespace, ' ');
+
+String _pinyin(String text, String separator) => PinyinHelper.getPinyin(
+  text,
+  separator: separator,
+  format: PinyinFormat.WITHOUT_TONE,
+).toLowerCase();
+
+class _FuzzyName {
+  _FuzzyName(String name)
+    : _literal = TrigramProfile(name),
+      _spaced = FuzzyMatcher.hasCjk(name) ? _pinyin(name, ' ').trim() : null,
+      _compact = FuzzyMatcher.hasCjk(name) ? _pinyin(name, '') : null;
+
+  final TrigramProfile _literal;
+  final String? _spaced;
+  final String? _compact;
+  late final _romanized = switch (_spaced) {
+    final name? => TrigramProfile(name),
+    null => null,
+  };
+
+  bool matches(String query, TrigramProfile profile) =>
+      (_compact?.contains(query) ?? false) ||
+      (_spaced?.contains(query) ?? false) ||
+      profile.similarity(_literal) >= FuzzyMatcher.fuzzyThreshold ||
+      (_romanized != null && profile.similarity(_romanized!) >= FuzzyMatcher.fuzzyThreshold);
+}
 
 class ReferenceSearchIndex {
   const ReferenceSearchIndex(this.entries);
@@ -79,9 +104,10 @@ class ReferenceSearchIndex {
     if (query.isEmpty) return const [];
     final hits = <({SearchEntry entry, int score})>[];
     final compact = query.replaceAll(' ', '');
+    final profile = query.length >= 3 ? TrigramProfile(query) : null;
     for (final entry in entries) {
       if (scope.isNotEmpty && !scope.contains(entry.category)) continue;
-      final names = entry._names.where((name) => name.isNotEmpty);
+      final names = entry._names;
       final int score;
       if (entry._id == query && entry.category != SearchCategory.skills) {
         score = 600;
@@ -93,12 +119,12 @@ class ReferenceSearchIndex {
       } else if (names.any((name) => name.startsWith(query))) {
         score = 400;
       } else if (names.any((name) => name.contains(query)) ||
-          entry._names.last.replaceAll(' ', '').contains(compact)) {
+          entry._compactPinyin.contains(compact)) {
         score = 300;
       } else if (entry._id.contains(query) || entry._keywords.contains(query)) {
         score = 200;
-      } else if (query.length >= 3 &&
-          names.any((name) => FuzzyMatcher.fuzzyMatch(query, name))) {
+      } else if (profile != null &&
+          entry._fuzzyNames.any((name) => name.matches(query, profile))) {
         score = 100;
       } else {
         continue;

@@ -40,7 +40,7 @@ abstract final class FuzzyMatcher {
   /// Minimum trigram similarity score (0.0 – 1.0) to count as a match.
   /// 0.25 is deliberately permissive — raise to 0.35 if too many false
   /// positives appear in practice.
-  static const double _fuzzyThreshold = 0.25;
+  static const double fuzzyThreshold = 0.25;
 
   // ════════════════════════════════════════════════════════════════════════════
   // TIER 1 — Bool API (backwards-compatible with old SearchService)
@@ -76,12 +76,12 @@ abstract final class FuzzyMatcher {
     if (q.length < _fuzzyMinLength) { return false; }
 
     // 4. Trigram fuzzy — handles typos and partial Latin matches
-    if (trigramSimilarity(q, t) >= _fuzzyThreshold) { return true; }
+    if (trigramSimilarity(q, t) >= fuzzyThreshold) { return true; }
 
     // 5. Trigram against spaced pinyin — e.g. typo "liu bai" still finds "刘备"
     if (hasCjk(target)) {
       final spacedPinyin = _toSpacedPinyin(target);
-      if (trigramSimilarity(q, spacedPinyin) >= _fuzzyThreshold) { return true; }
+      if (trigramSimilarity(q, spacedPinyin) >= fuzzyThreshold) { return true; }
     }
 
     return false;
@@ -211,28 +211,8 @@ abstract final class FuzzyMatcher {
   /// Dice coefficient on character trigrams.
   /// Score = 2 × |intersection| / (|A| + |B|)
   /// Returns a value ∈ [0.0, 1.0].
-  static double trigramSimilarity(String a, String b) {
-    final triA = _trigrams(a);
-    final triB = _trigrams(b);
-    if (triA.isEmpty || triB.isEmpty) { return 0.0; }
-
-    final mapB = <String, int>{};
-    for (final t in triB) {
-      mapB[t] = (mapB[t] ?? 0) + 1;
-    }
-
-    int shared = 0;
-    final mapBCopy = Map<String, int>.from(mapB);
-    for (final t in triA) {
-      final count = mapBCopy[t] ?? 0;
-      if (count > 0) {
-        shared++;
-        mapBCopy[t] = count - 1;
-      }
-    }
-
-    return (2 * shared) / (triA.length + triB.length);
-  }
+  static double trigramSimilarity(String a, String b) =>
+      TrigramProfile(a).similarity(TrigramProfile(b));
 
   // ════════════════════════════════════════════════════════════════════════════
   // SGS RADICAL CONFUSION MAP (Phase 4)
@@ -343,5 +323,28 @@ abstract final class FuzzyMatcher {
       result.add(padded.substring(i, i + 3));
     }
     return result;
+  }
+}
+
+
+/// Precomputed character trigram counts for repeated comparisons.
+final class TrigramProfile {
+  TrigramProfile(String value) {
+    for (final trigram in FuzzyMatcher._trigrams(value)) {
+      _counts.update(trigram, (count) => count + 1, ifAbsent: () => 1);
+      _length++;
+    }
+  }
+
+  final _counts = <String, int>{};
+  int _length = 0;
+
+  double similarity(TrigramProfile other) {
+    var shared = 0;
+    for (final entry in _counts.entries) {
+      final count = other._counts[entry.key];
+      if (count != null) shared += math.min(entry.value, count);
+    }
+    return 2 * shared / (_length + other._length);
   }
 }
