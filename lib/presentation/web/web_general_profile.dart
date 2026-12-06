@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/models/skin_dto.dart';
+import 'web_health_pips.dart';
 import 'web_language.dart';
 import 'web_style.dart';
 
@@ -39,17 +40,16 @@ class WebGeneralProfile extends StatelessWidget {
         children: [
           if (isGeneral)
             Wrap(
-              spacing: 16,
-              runSpacing: 8,
+              spacing: 26,
+              runSpacing: 12,
               children: [
                 if (card.health > 0)
-                  _stat(
-                    context,
-                    context.chinese ? '体力' : 'Health',
-                    context.chinese ? '${card.health} 点' : '${card.health} HP',
-                    [
-                      for (var i = 0; i < card.health; i++)
-                        const Icon(Icons.circle, size: 9, color: Color(0xFFE15D62)),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _label(context, context.chinese ? '体力' : 'Health'),
+                      const SizedBox(height: 3),
+                      WebHealthPips(card.health),
                     ],
                   ),
                 _stat(

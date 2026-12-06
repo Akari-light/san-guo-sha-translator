@@ -7,6 +7,7 @@ import '../../core/models/expansion.dart';
 import '../../core/models/skill_dto.dart';
 import '../../core/widgets/inline_suit_text.dart';
 import '../../features/generals/data/models/general_card.dart';
+import 'web_health_pips.dart';
 import 'web_language.dart';
 import 'web_style.dart';
 
@@ -236,8 +237,25 @@ class _WebEditionComparisonState extends State<WebEditionComparison> {
     };
     String faction(GeneralCard card) => context.name(card.faction, card.factionCn);
     return [
+      if (_left.health != _right.health)
+        _surface(
+          theme.colorScheme.surface,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.chinese ? '体力' : 'Health',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: 5),
+              _columns(
+                _left.health > 0 ? WebHealthPips(_left.health) : const Text('—'),
+                _right.health > 0 ? WebHealthPips(_right.health) : const Text('—'),
+              ),
+            ],
+          ),
+        ),
       for (final (label, left, right) in [
-        (context.chinese ? '体力' : 'Health', '${_left.health} HP', '${_right.health} HP'),
         (context.chinese ? '战力' : 'Power', '${_left.powerIndex}/5', '${_right.powerIndex}/5'),
         (context.chinese ? '势力' : 'Faction', faction(_left), faction(_right)),
         (context.chinese ? '性别' : 'Gender', gender(_left), gender(_right)),
