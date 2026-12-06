@@ -1502,16 +1502,25 @@ class _WebReaderState extends State<WebReader> {
       accent.withValues(alpha: theme.brightness == Brightness.dark ? .80 : .40),
       colors.onSurface,
     );
-    return Material(
+    const outerRadius = BorderRadius.all(Radius.circular(18));
+    const innerShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(17)),
+    );
+    return Container(
       key: _skillKeys.putIfAbsent(index, GlobalKey.new),
-      type: MaterialType.transparency,
-      child: Ink(
-        decoration: BoxDecoration(
-          border: BorderDirectional(
-            start: selected ? BorderSide(color: colors.primary, width: 2) : BorderSide.none,
-            bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: .65)),
-          ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.all(selected ? 2 : 1),
+      decoration: BoxDecoration(
+        borderRadius: outerRadius,
+        gradient: LinearGradient(
+          colors: [selected ? colors.primary : accent, colors.outlineVariant],
+          stops: const [0, .85],
         ),
+      ),
+      child: Material(
+        shape: innerShape,
+        clipBehavior: Clip.antiAlias,
+        color: colors.surface,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1594,7 +1603,7 @@ class _WebReaderState extends State<WebReader> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 2),
+                    const Divider(height: 13),
                     _playableText(
                       _text(skill.descriptionEn, skill.descriptionCn),
                       general: card,
