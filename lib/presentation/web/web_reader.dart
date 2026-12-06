@@ -70,10 +70,6 @@ class _WebReaderState extends State<WebReader> {
   List<GeneralCard> _editions = const [];
   bool get _chinese => context.chinese;
 
-  Color get _ochre => Theme.of(context).brightness == Brightness.dark
-      ? const Color(0xFFD4B895)
-      : const Color(0xFF70501C);
-
   Future<Object?> _load() async {
     final id = widget.location.id!;
     if (widget.location.category == SearchCategory.generals) {
@@ -242,7 +238,6 @@ class _WebReaderState extends State<WebReader> {
           artwork != null && size.maxWidth >= 765 && size.maxHeight >= 320;
       final portraitWidth = (size.maxWidth * .25).clamp(178.0, 268.0);
       final artworkWidth = (size.maxHeight * .49) * 630 / 880;
-      final hasProfile = keepPortraitVisible && entry is GeneralCard;
       return Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: roomOrCodex ? 980 : 1220),
@@ -364,7 +359,7 @@ class _WebReaderState extends State<WebReader> {
       final style = theme.textTheme.bodyLarge?.copyWith(
         height: 1.58,
         fontWeight: emphasis ? FontWeight.w700 : FontWeight.w400,
-        color: emphasis ? _ochre : null,
+        color: emphasis ? WebTint.mint.ink(context) : null,
         letterSpacing: 0,
       );
       return Padding(
@@ -405,8 +400,21 @@ class _WebReaderState extends State<WebReader> {
     },
   );
 
+  static const _phaseTiming =
+      r'At game start[,:]|'
+      r'(?:At the (?:start|end) of|During) (?:\w+ )?(?:Preparation|Judgment|Draw|Play|Discard|End) Phase[,:]|'
+      r'(?:游戏开始时|遊戲開始時|(?:准备|準備|判定|摸牌|出牌|弃牌|棄牌|结束|結束)'
+      r'(?:阶段(?:开始时|结束时)|階段(?:開始時|結束時)))[，：]';
+
+  static final _laterPhase = RegExp(
+    r'(?<=[.!?。！？\n])\s*'
+    '(?=(?:$_phaseTiming))',
+    caseSensitive: false,
+  );
+
   static final _timing = RegExp(
-    r'(?:(?:Once|Twice) per (?:Preparation|Judgment|Draw|Play|Discard|End) Phase(?:[:,])?|'
+    '(?:$_phaseTiming|'
+    r'(?:Once|Twice) per (?:Preparation|Judgment|Draw|Play|Discard|End) Phase(?:[:,])?|'
     r'(?:At the (?:start|end) of|During|Before|After|When) [^,.，。:：\n]{2,105}[,.:]|'
     r'(?:Preparation|Judgment|Draw|Play|Discard|End) Phase[:.]|'
     r'[^，。；：\n]{0,16}(?:阶段限[一二两兩三四\d]+次|階段限[一二两兩三四\d]+次|'
@@ -436,21 +444,42 @@ class _WebReaderState extends State<WebReader> {
       emphasis: emphasis,
     );
 
-    final start = _skillPrefix.matchAsPrefix(text)?.end ?? 0;
-    final timing = _timing.matchAsPrefix(text, start);
-    final timingEnd = timing?.end ?? 0;
-    final paragraphs = text.substring(timingEnd).split(_options);
+    Iterable<Widget> formatBlock(String block) sync* {
+      final start = _skillPrefix.matchAsPrefix(block)?.end ?? 0;
+      final timing = _timing.matchAsPrefix(block, start);
+      final timingEnd = timing?.end ?? 0;
+      if (timing != null) {
+        yield Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: 4, end: 8),
+              child: ExcludeSemantics(
+                child: Icon(
+                  Icons.schedule,
+                  size: 16,
+                  color: WebTint.mint.ink(context),
+                ),
+              ),
+            ),
+            Expanded(child: line(block.substring(0, timingEnd), emphasis: true)),
+          ],
+        );
+      }
+      final paragraphs = block.substring(timingEnd).split(_options);
+      for (final (index, paragraph) in paragraphs.indexed) {
+        if (paragraph.trim().isEmpty) continue;
+        yield Padding(
+          padding: EdgeInsetsDirectional.only(start: index == 0 ? 0 : 14),
+          child: line(paragraph.trim()),
+        );
+      }
+    }
+
+    final blocks = general == null ? [text] : text.split(_laterPhase);
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (timing != null) line(text.substring(0, timingEnd), emphasis: true),
-        for (final (index, paragraph) in paragraphs.indexed)
-          if (paragraph.trim().isNotEmpty)
-            Padding(
-              padding: EdgeInsetsDirectional.only(start: index == 0 ? 0 : 14),
-              child: line(paragraph.trim()),
-            ),
-      ],
+      children: blocks.expand(formatBlock).toList(),
     );
     return secondary
         ? DecoratedBox(
@@ -709,6 +738,9 @@ class _WebReaderState extends State<WebReader> {
     }
     return Builder(
       builder: (anchor) => OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Theme.of(anchor).colorScheme.primary,
+        ),
         label: Text(name),
         icon: Icon(icon, size: 16),
         onPressed: () {
@@ -871,7 +903,9 @@ class _WebReaderState extends State<WebReader> {
         toggled: _showTerms,
         child: TextButton.icon(
           onPressed: () => setState(() => _showTerms = !_showTerms),
-          style: TextButton.styleFrom(foregroundColor: _ochre),
+          style: TextButton.styleFrom(
+            foregroundColor: WebTint.lavender.ink(context),
+          ),
           icon: const Icon(Icons.menu_book_outlined, size: 18),
           label: Text(_chinese ? '游戏术语' : 'Game terms'),
         ),
@@ -962,10 +996,10 @@ class _WebReaderState extends State<WebReader> {
                     ),
             ),
           ),
-          const SizedBox(height: 4),
+          ?profile,
+          const SizedBox(height: 6),
           toolsRow,
           ?editions,
-          ?profile,
           Wrap(
             spacing: 3,
             children: [
@@ -1155,23 +1189,17 @@ class _WebReaderState extends State<WebReader> {
       final colors = theme.colorScheme;
       final kind = _chinese ? skill.skillType.labelCn : skill.skillType.labelEn;
       final selected = widget.location.skillIndex == index;
-      final accent = AppTheme.factionColor(card.faction);
-      final skillTypeColor = _ochre;
+      final typeTint = WebTint.lavender;
       return Container(
         key: _skillKeys.putIfAbsent(index, GlobalKey.new),
-        margin: const EdgeInsets.only(bottom: 11),
+        margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Color.alphaBlend(
-                accent.withValues(alpha: selected ? .20 : .095),
-                colors.surface,
-              ),
-              colors.surface.withValues(alpha: .48),
-            ],
+          color: colors.surface,
+          border: Border.all(
+            color: selected ? colors.primary : colors.outlineVariant,
+            width: selected ? 2 : 1,
           ),
-          border: selected ? Border.all(color: accent.withValues(alpha: .65)) : null,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(17, 10, 10, 11),
@@ -1196,9 +1224,20 @@ class _WebReaderState extends State<WebReader> {
                         if (skill.nameCn.isNotEmpty && !_chinese)
                           Text(skill.nameCn, style: theme.textTheme.bodyMedium),
                         if (kind.isNotEmpty)
-                          Text(
-                            kind,
-                            style: theme.textTheme.labelMedium?.copyWith(color: skillTypeColor),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: typeTint.surface(context),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              child: Text(
+                                kind,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: typeTint.ink(context),
+                                ),
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -1220,10 +1259,13 @@ class _WebReaderState extends State<WebReader> {
                     ),
                 ],
               ),
-              const SizedBox(height: 7),
+              const Divider(height: 14),
               _playableText(
                 _text(skill.descriptionEn, skill.descriptionCn),
                 general: card,
+                chineseText: _chinese
+                    ? skill.descriptionCn.isNotEmpty
+                    : skill.descriptionEn.isEmpty,
               ),
               if (_bilingual &&
                   skill.descriptionEn.isNotEmpty &&
@@ -1304,8 +1346,13 @@ class _WebReaderState extends State<WebReader> {
       ExpansionTile(
         key: _rulingKeys.putIfAbsent(index, GlobalKey.new),
         controller: _rulingControllers.putIfAbsent(index, ExpansibleController.new),
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: const EdgeInsets.only(bottom: 12),
+        leading: Icon(
+          Icons.question_answer_outlined,
+          color: WebTint.peach.ink(context),
+          size: 19,
+        ),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+        childrenPadding: const EdgeInsetsDirectional.fromSTEB(16, 0, 12, 12),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         shape: const Border(),
         collapsedShape: const Border(),
@@ -1314,7 +1361,10 @@ class _WebReaderState extends State<WebReader> {
           children: [
             Text(
               _text(entry['q_en'] ?? '', entry['q_cn'] ?? ''),
-              style: const TextStyle(fontWeight: FontWeight.w600, height: 1.35),
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+              ),
             ),
             if (_bilingual)
               Text(
