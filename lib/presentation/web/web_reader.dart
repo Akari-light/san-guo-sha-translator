@@ -18,6 +18,7 @@ import '../shared/codex_rule_block_widget.dart';
 import 'web_language.dart';
 import 'web_pin_button.dart';
 import 'web_game_terms.dart';
+import 'web_edition_comparison.dart';
 import 'web_navigation.dart';
 import 'web_style.dart';
 
@@ -877,9 +878,8 @@ class _WebReaderState extends State<WebReader> {
   Widget _editionPicker(
     List<GeneralCard> editions,
     String selected,
-    ValueChanged<String> onPick, {
-    String? omit,
-  }) => LayoutBuilder(
+    ValueChanged<String> onPick,
+  ) => LayoutBuilder(
     builder: (context, size) {
       final theme = Theme.of(context);
       final columns = (size.maxWidth / 145).floor().clamp(2, 5);
@@ -888,149 +888,62 @@ class _WebReaderState extends State<WebReader> {
         runSpacing: 8,
         children: [
           for (final edition in editions)
-            if (edition.id != omit)
-              SizedBox(
-                width: (size.maxWidth - (columns - 1) * 8) / columns,
-                child: Material(
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    side: BorderSide(
-                      color: edition.id == selected
-                          ? theme.colorScheme.primary
-                          : theme.dividerColor,
-                      width: edition.id == selected ? 2 : 1,
-                    ),
-                    borderRadius: BorderRadius.circular(8),
+            SizedBox(
+              width: (size.maxWidth - (columns - 1) * 8) / columns,
+              child: Material(
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  side: BorderSide(
+                    color: edition.id == selected
+                        ? theme.colorScheme.primary
+                        : theme.dividerColor,
+                    width: edition.id == selected ? 2 : 1,
                   ),
-                  child: Semantics(
-                    selected: edition.id == selected,
-                    child: InkWell(
-                      onTap: () => onPick(edition.id),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(
-                            height: 63,
-                            child: WebArtwork(
-                              edition.imagePath,
-                              fit: BoxFit.cover,
-                              alignment: const Alignment(0, -.6),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(9),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _text(
-                                    edition.expansion.labelEn,
-                                    edition.expansion.labelCn,
-                                  ),
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                Text(
-                                  edition.id,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    fontFamily: 'monospace',
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  edition.skills
-                                      .take(2)
-                                      .map(
-                                        (skill) =>
-                                            _text(skill.nameEn, skill.nameCn),
-                                      )
-                                      .join(' · '),
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-              ),
-        ],
-      );
-    },
-  );
-
-  Future<void> _compareEditions(
-    GeneralCard card,
-    List<GeneralCard> editions,
-  ) async {
-    var first = card;
-    var second = editions.firstWhere((edition) => edition.id != card.id);
-    var phoneColumn = 0;
-    int? changing = 1;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog.fullscreen(
-        child: StatefulBuilder(
-          builder: (context, update) => LayoutBuilder(
-            builder: (context, size) {
-              final wide = size.maxWidth >= 760;
-              final theme = Theme.of(context);
-              final editionsInView = [first, second];
-              final shared = first.skills
-                  .where(
-                    (skill) => second.skills.any(
-                      (other) =>
-                          skill.id == other.id &&
-                          skill.descriptionEn == other.descriptionEn &&
-                          skill.descriptionCn == other.descriptionCn,
-                    ),
-                  )
-                  .toList();
-              Widget heading(int index) {
-                final edition = editionsInView[index];
-                final tint = index == 0 ? WebTint.lavender : WebTint.peach;
-                return DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tint.surface(context),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(9),
-                    child: Row(
+                child: Semantics(
+                  selected: edition.id == selected,
+                  child: InkWell(
+                    onTap: () => onPick(edition.id),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: SizedBox(
-                            width: 52,
-                            height: 72,
-                            child: WebArtwork(edition.imagePath),
+                        SizedBox(
+                          height: 63,
+                          child: WebArtwork(
+                            edition.imagePath,
+                            fit: BoxFit.cover,
+                            alignment: const Alignment(0, -.6),
                           ),
                         ),
-                        const SizedBox(width: 9),
-                        Expanded(
+                        Padding(
+                          padding: const EdgeInsets.all(9),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _text(edition.nameEn, edition.nameCn),
-                                style: theme.textTheme.titleLarge,
+                                _text(
+                                  edition.expansion.labelEn,
+                                  edition.expansion.labelCn,
+                                ),
+                                style: theme.textTheme.titleSmall,
                               ),
                               Text(
-                                '${_text(edition.expansion.labelEn, edition.expansion.labelCn)} · ${edition.id} · ${edition.health} HP',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: tint.ink(context),
+                                edition.id,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontFamily: 'monospace',
                                 ),
                               ),
-                              TextButton(
-                                onPressed: () => update(
-                                  () => changing = changing == index
-                                      ? null
-                                      : index,
-                                ),
-                                child: Text(
-                                  _chinese ? '更换版本' : 'Change edition',
-                                ),
+                              const SizedBox(height: 4),
+                              Text(
+                                edition.skills
+                                    .take(2)
+                                    .map(
+                                      (skill) =>
+                                          _text(skill.nameEn, skill.nameCn),
+                                    )
+                                    .join(' · '),
+                                style: theme.textTheme.bodySmall,
                               ),
                             ],
                           ),
@@ -1038,159 +951,23 @@ class _WebReaderState extends State<WebReader> {
                       ],
                     ),
                   ),
-                );
-              }
-
-              Widget list(GeneralCard edition) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final skill in edition.skills.where(
-                    (skill) => !shared.any((other) => other.id == skill.id),
-                  ))
-                    _compareSkill(skill),
-                ],
-              );
-              return Scaffold(
-                appBar: AppBar(
-                  leading: BackButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                  ),
-                  title: Text(
-                    _chinese ? '对比版本' : 'Compare editions',
-                    style: theme.textTheme.headlineSmall,
-                  ),
                 ),
-                body: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!wide)
-                            SegmentedButton<int>(
-                              segments: [
-                                for (final (index, edition)
-                                    in editionsInView.indexed)
-                                  ButtonSegment(
-                                    value: index,
-                                    label: Text(edition.id),
-                                  ),
-                              ],
-                              selected: {phoneColumn},
-                              onSelectionChanged: (selected) => update(() {
-                                phoneColumn = selected.first;
-                                changing = null;
-                              }),
-                            ),
-                          if (wide)
-                            Row(
-                              children: [
-                                Expanded(child: heading(0)),
-                                const SizedBox(width: 22),
-                                Expanded(child: heading(1)),
-                              ],
-                            )
-                          else
-                            heading(phoneColumn),
-                          const Divider(height: 12),
-                          Expanded(
-                            child: SelectionArea(
-                              child: ListView(
-                                children: [
-                                  if (changing != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
-                                      child: Text(
-                                        _chinese ? '选择版本' : 'Choose an edition',
-                                        style: theme.textTheme.titleMedium,
-                                      ),
-                                    ),
-                                  if (changing case final column?)
-                                    _editionPicker(
-                                      editions,
-                                      editionsInView[column].id,
-                                      (id) => update(() {
-                                        final picked = editions.firstWhere(
-                                          (edition) => edition.id == id,
-                                        );
-                                        if (column == 0) {
-                                          first = picked;
-                                        } else {
-                                          second = picked;
-                                        }
-                                        changing = null;
-                                      }),
-                                      omit: editionsInView[1 - column].id,
-                                    ),
-                                  _heading(
-                                    _chinese
-                                        ? '各版本独有技能'
-                                        : 'Skills unique to each edition',
-                                  ),
-                                  if (wide)
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Expanded(child: list(first)),
-                                        const SizedBox(width: 22),
-                                        Expanded(child: list(second)),
-                                      ],
-                                    )
-                                  else
-                                    list(editionsInView[phoneColumn]),
-                                  _heading(_chinese ? '共有技能' : 'Shared skills'),
-                                  if (shared.isEmpty)
-                                    Text(
-                                      _chinese
-                                          ? '这两个版本没有共有技能。'
-                                          : 'These editions share no skill entries.',
-                                    ),
-                                  for (final skill in shared)
-                                    _compareSkill(skill),
-                                  const SizedBox(height: 30),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _compareSkill(SkillDTO skill) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Material(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(15, 14, 15, 9),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              _text(skill.nameEn, skill.nameCn),
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+              ),
             ),
-            const SizedBox(height: 4),
-            _body(_text(skill.descriptionEn, skill.descriptionCn)),
-            if (_bilingual)
-              _body(_chinese ? skill.descriptionEn : skill.descriptionCn),
-          ],
-        ),
-      ),
-    ),
+        ],
+      );
+    },
   );
+
+  Future<void> _compareEditions(GeneralCard card, List<GeneralCard> editions) =>
+      showDialog<void>(
+        context: context,
+        builder: (context) => WebEditionComparison(
+          card: card,
+          editions: editions,
+          bilingual: _bilingual,
+        ),
+      );
 
   Widget _skill(GeneralCard card, int index) => Builder(
     builder: (context) {
