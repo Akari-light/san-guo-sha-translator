@@ -143,9 +143,8 @@ class _WebHomeState extends State<WebHome> {
       title: 'Browse cards',
       icon: Icons.style_outlined,
       tint: WebTint.peach,
-      artwork: 'assets/images/library/tool_acedia.webp',
-      artworkQuarterTurns: 1,
-      artworkAlignment: Alignment.topCenter,
+      artwork: 'assets/images/library/basic_kill.webp',
+      artworkAlignment: const Alignment(0, -.8),
       onTap: widget.onLibrary,
     );
     final codex = _BrowseLink(
@@ -799,7 +798,6 @@ class _BrowseLink extends StatelessWidget {
     required this.onTap,
     this.artwork,
     this.artworkAlignment = Alignment.center,
-    this.artworkQuarterTurns = 0,
     this.compact = false,
     this.rulebook = false,
   });
@@ -810,7 +808,6 @@ class _BrowseLink extends StatelessWidget {
   final VoidCallback onTap;
   final String? artwork;
   final Alignment artworkAlignment;
-  final int artworkQuarterTurns;
   final bool compact;
   final bool rulebook;
 
@@ -848,13 +845,10 @@ class _BrowseLink extends StatelessWidget {
                         ],
                         stops: [0, .46, .86],
                       ).createShader(rect),
-                      child: RotatedBox(
-                        quarterTurns: artworkQuarterTurns,
-                        child: WebArtwork(
-                          image,
-                          fit: BoxFit.cover,
-                          alignment: artworkAlignment,
-                        ),
+                      child: WebArtwork(
+                        image,
+                        fit: BoxFit.cover,
+                        alignment: artworkAlignment,
                       ),
                     ),
                   )
