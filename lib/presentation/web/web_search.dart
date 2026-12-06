@@ -121,52 +121,111 @@ class WebSearchField extends StatelessWidget {
       }
     },
     child: ListenableBuilder(
-      listenable: search,
-      builder: (context, child) => TextField(
-        controller: search.field,
-        focusNode: search.focus,
-        autofocus: autofocus,
-        decoration: InputDecoration(
-          hintText: context.tr(hint),
-          prefixIcon: const Icon(Icons.search),
-          isDense: true,
-          contentPadding: EdgeInsets.symmetric(vertical: large ? 16 : 10),
-          suffixIcon: search.field.text.isEmpty
-              ? (showShortcut
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 11,
-                        ),
-                        child: Text(
-                          Theme.of(context).platform == TargetPlatform.macOS
-                              ? '⌘ K'
-                              : 'Ctrl K',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      )
-                    : null)
-              : IconButton(
-                  tooltip: context.tr('Clear search'),
-                  onPressed: () {
-                    search.field.clear();
-                    search.update();
-                    search.focus.requestFocus();
-                  },
-                  icon: const Icon(Icons.clear),
-                ),
-        ),
-        onChanged: (_) {
-          search.update();
-          onQueryChanged?.call();
-        },
-        onEditingComplete: () {},
-        onSubmitted: (_) {
-          if (search.field.value.composing.isCollapsed) search.choose(onOpen);
-        },
-      ),
+      listenable: Listenable.merge([search, search.focus]),
+      builder: (context, _) {
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
+        final focused = search.focus.hasFocus;
+        final ink = colors.onSurface;
+        final tint = focused ? colors.primary : ink;
+        return AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 160),
+          decoration: ShapeDecoration(
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: focused
+                    ? colors.primary.withValues(alpha: .75)
+                    : Colors.transparent,
+              ),
+            ),
+            gradient: LinearGradient(
+              colors: [
+                tint.withValues(alpha: focused ? .13 : .082),
+                tint.withValues(alpha: focused ? .055 : .026),
+                tint.withValues(alpha: focused ? .075 : .012),
+              ],
+              stops: const [0, .65, 1],
+            ),
+          ),
+          child: TextField(
+            controller: search.field,
+            focusNode: search.focus,
+            autofocus: autofocus,
+            decoration: InputDecoration(
+              hintText: context.tr(hint),
+              hintStyle: TextStyle(color: colors.onSurfaceVariant),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: large ? 15 : 10,
+              ),
+              prefixIcon: Icon(
+                Icons.search,
+                size: 20,
+                color: focused ? colors.primary : colors.onSurfaceVariant,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 46,
+                minHeight: 44,
+              ),
+              suffixIcon: search.field.text.isEmpty
+                  ? (showShortcut ? _shortcut(theme) : null)
+                  : IconButton(
+                      tooltip: context.tr('Clear search'),
+                      onPressed: () {
+                        search.field.clear();
+                        search.update();
+                        search.focus.requestFocus();
+                      },
+                      icon: const Icon(Icons.close, size: 17),
+                    ),
+            ),
+            onChanged: (_) {
+              search.update();
+              onQueryChanged?.call();
+            },
+            onEditingComplete: () {},
+            onSubmitted: (_) {
+              if (search.field.value.composing.isCollapsed) search.choose(onOpen);
+            },
+          ),
+        );
+      },
     ),
   );
+
+  Widget _shortcut(ThemeData theme) {
+    final colors = theme.colorScheme;
+    return Align(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 11),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: colors.onSurface.withValues(alpha: .075),
+            shape: const StadiumBorder(),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            child: Text(
+              theme.platform == TargetPlatform.macOS ? '⌘ K' : 'Ctrl K',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class WebLiveSearch extends StatefulWidget {
@@ -252,11 +311,13 @@ class WebLiveSearchState extends State<WebLiveSearch> {
               link: _anchor,
               showWhenUnlinked: false,
               targetAnchor: Alignment.bottomLeft,
-              offset: Offset(narrowHeader ? -36 : 0, 6),
+              offset: Offset(narrowHeader ? -36 : 0, 8),
               child: Align(
                 alignment: Alignment.topLeft,
                 child: SizedBox(
-                  width: narrowHeader ? screen.width - 20 : size.maxWidth,
+                  width: narrowHeader
+                      ? screen.width - 20
+                      : size.maxWidth.clamp(0.0, 760.0),
                   child: TextFieldTapRegion(
                     child: TapRegion(
                       groupId: _region,
@@ -291,6 +352,38 @@ class WebLiveSearchState extends State<WebLiveSearch> {
     ),
   );
 
+  Widget _scopeButton(BuildContext context, SearchCategory? category) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = category == null
+        ? _search.scope.isEmpty
+        : _search.scope.contains(category);
+    return Semantics(
+      selected: selected,
+      child: TextButton(
+        onPressed: () {
+          _search.scope.clear();
+          if (category != null) _search.scope.add(category);
+          _search.focus.requestFocus();
+          _search.update();
+        },
+        style: TextButton.styleFrom(
+          shape: const StadiumBorder(),
+          foregroundColor: selected
+              ? colors.onPrimaryContainer
+              : colors.onSurfaceVariant,
+          backgroundColor: selected
+              ? colors.primaryContainer
+              : Colors.transparent,
+          minimumSize: const Size(0, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: WebLabel(category?.label ?? 'All'),
+      ),
+    );
+  }
+
   Widget _results(double height) => ListenableBuilder(
     listenable: _search,
     builder: (context, _) {
@@ -301,43 +394,26 @@ class WebLiveSearchState extends State<WebLiveSearch> {
           ? 'Enter a card name, skill, or ID.'
           : 'No results';
       return Material(
-        elevation: 6,
-        color: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: colors.outlineVariant),
-        ),
+        elevation: 9,
+        color: colors.surfaceContainer,
+        shadowColor: colors.shadow.withValues(alpha: .38),
+        borderRadius: BorderRadius.circular(23),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding: const EdgeInsets.fromLTRB(13, 8, 13, 6),
               child: Row(
                 children: [
                   for (final category in [null, ...SearchCategory.values])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 5),
-                      child: ChoiceChip(
-                        label: Text(context.tr(category?.label ?? 'All')),
-                        shape: const StadiumBorder(),
-                        showCheckmark: false,
-                        side: BorderSide(color: colors.outlineVariant),
-                        selected: category == null
-                            ? _search.scope.isEmpty
-                            : _search.scope.contains(category),
-                        onSelected: (_) {
-                          _search.scope.clear();
-                          if (category != null) _search.scope.add(category);
-                          _search.focus.requestFocus();
-                          _search.update();
-                        },
-                      ),
-                    ),
+                    _scopeButton(context, category),
                 ],
               ),
             ),
+            const Divider(height: 1, indent: 16, endIndent: 16),
             if (_search.loading) const LinearProgressIndicator(),
             if (_search.results.isEmpty && !_search.loading)
               Padding(
@@ -384,61 +460,57 @@ class WebLiveSearchState extends State<WebLiveSearch> {
                       SearchCategory.skills => Icons.bolt_outlined,
                       SearchCategory.rules => Icons.menu_book_outlined,
                     };
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
+                    return ListTile(
+                      selected: index == _search.cursor,
+                      selectedTileColor: colors.primary.withValues(alpha: .10),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
                       ),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
+                      minLeadingWidth: 38,
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          entry.image == null ? 20 : 6,
                         ),
-                        selected: index == _search.cursor,
-                        selectedTileColor: colors.primaryContainer,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
+                        child: SizedBox(
+                          width: 36,
+                          height: 46,
+                          child: entry.image == null
+                              ? ColoredBox(
+                                  color: tint.surface(context),
+                                  child: Icon(
+                                    icon,
+                                    size: 17,
+                                    color: tint.ink(context),
+                                  ),
+                                )
+                              : WebArtwork(entry.image),
                         ),
-                        minLeadingWidth: 38,
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            entry.image == null ? 20 : 6,
-                          ),
-                          child: SizedBox(
-                            width: 36,
-                            height: 46,
-                            child: entry.image == null
-                                ? ColoredBox(
-                                    color: tint.surface(context),
-                                    child: Icon(
-                                      icon,
-                                      size: 17,
-                                      color: tint.ink(context),
-                                    ),
-                                  )
-                                : WebArtwork(entry.image),
-                          ),
-                        ),
-                        title: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          [
-                            owner,
-                            edition,
-                            detail,
-                          ].where((v) => v.isNotEmpty).toSet().join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Icon(
-                          Icons.arrow_forward,
-                          size: 16,
-                          color: colors.primary,
-                        ),
-                        onTap: () => _open(entry),
                       ),
+                      title: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        [
+                          owner,
+                          edition,
+                          detail,
+                        ].where((v) => v.isNotEmpty).toSet().join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: SizedBox(
+                        width: 18,
+                        child: index == _search.cursor
+                            ? Icon(
+                                Icons.arrow_forward,
+                                size: 16,
+                                color: colors.primary,
+                              )
+                            : null,
+                      ),
+                      onTap: () => _open(entry),
                     );
                   },
                 ),
