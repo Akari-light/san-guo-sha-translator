@@ -4,11 +4,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/home_service.dart';
-import '../../core/theme/app_theme.dart';
 import '../../features/game_session/application/game_session_controller.dart';
 import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
 import '../../features/search/domain/reference_search_index.dart';
+import 'web_card_tile.dart';
 import 'web_language.dart';
 import 'web_navigation.dart';
 import 'web_style.dart';
@@ -544,7 +544,6 @@ class _WebHomeState extends State<WebHome> {
       final theme = Theme.of(context);
       final cards = snapshot.data?.cards ?? [];
       final cardWidth = (constraints.maxWidth / 4.7).clamp(111.0, 150.0);
-      final scale = MediaQuery.textScalerOf(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -579,7 +578,11 @@ class _WebHomeState extends State<WebHome> {
               label: context.tr('Recently viewed'),
               container: true,
               child: SizedBox(
-                height: cardWidth * 880 / 630 + scale.scale(82) + 17,
+                height: WebCardTile.heightFor(
+                  cardWidth,
+                  MediaQuery.textScalerOf(context),
+                  general: false,
+                ) + 12,
                 child: _historyStrip(cards, cardWidth),
               ),
             ),
@@ -613,10 +616,21 @@ class _WebHomeState extends State<WebHome> {
               padding: const EdgeInsets.only(bottom: 12),
               itemCount: cards.length,
               separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, index) => SizedBox(
-                width: cardWidth,
-                child: _collectionCard(cards[index]),
-              ),
+              itemBuilder: (context, index) {
+                final card = cards[index];
+                final tile = switch (card.general) {
+                  final general? => WebCardTileData.fromGeneral(general),
+                  null => WebCardTileData.fromLibrary(card.libraryCard!),
+                };
+                return SizedBox(
+                  key: ValueKey((card.type, card.id)),
+                  width: cardWidth,
+                  child: WebCardTile(
+                    item: tile,
+                    onTap: () => _openReference(card),
+                  ),
+                );
+              },
             ),
           ),
           ValueListenableBuilder(
@@ -746,70 +760,6 @@ class _WebHomeState extends State<WebHome> {
     ),
     null => context.name(card.libraryCard!.categoryEn, card.libraryCard!.categoryCn),
   };
-
-  Widget _collectionCard(RecentlyViewedCard card) {
-    final theme = Theme.of(context);
-    final general = card.general;
-    final accent = general != null
-        ? AppTheme.factionColor(general.faction)
-        : AppTheme.categoryColor(
-            card.libraryCard!.categoryEn,
-            theme.brightness == Brightness.dark,
-          );
-    return Material(
-      color: theme.colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: theme.dividerColor),
-        borderRadius: BorderRadius.circular(13),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _openReference(card),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AspectRatio(
-              aspectRatio: 630 / 880,
-              child: WebArtwork(card.imagePath),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 5, 8, 2),
-              child: Text(
-                _edition(card),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 1),
-              child: Text(
-                context.name(card.nameEn, card.nameCn),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-            const Spacer(),
-            if (general != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                child: Text(
-                  card.id,
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            SizedBox(height: 2.5, child: ColoredBox(color: accent)),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _BrowseLink extends StatelessWidget {

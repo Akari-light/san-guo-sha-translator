@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/expansion.dart';
-import '../../core/services/pin_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/generals/data/models/general_card.dart';
 import '../../features/generals/data/repository/general_loader.dart';
@@ -10,18 +9,9 @@ import '../../features/library/data/models/library_dto.dart';
 import '../../features/library/data/repository/library_loader.dart';
 import '../../features/library/domain/library_filter.dart';
 import '../../features/search/domain/reference_search_index.dart';
+import 'web_card_tile.dart';
 import 'web_language.dart';
-import 'web_pin_button.dart';
 import 'web_style.dart';
-
-typedef _GalleryItem = ({
-  String id,
-  String english,
-  String chinese,
-  String image,
-  String group,
-  Expansion? expansion,
-});
 
 typedef _GridGeometry = ({int columns, double stride});
 typedef _GalleryPosition = ({_GridGeometry geometry, double offset});
@@ -56,7 +46,7 @@ class _WebCatalogState extends State<WebCatalog> {
   final _scroll = ScrollController();
   final _showBackToTop = ValueNotifier(false);
   final _controlRevision = ValueNotifier(0);
-  List<_GalleryItem> _shown = [];
+  List<WebCardTileData> _shown = [];
   List<Object>? _shownSource;
   int _shownRevision = -1;
   String? _filterAnchor;
@@ -306,7 +296,7 @@ class _WebCatalogState extends State<WebCatalog> {
     if (!selected.remove(value)) selected.add(value);
   }
 
-  List<_GalleryItem> _visible(List<Object> all) {
+  List<WebCardTileData> _visible(List<Object> all) {
     if (!identical(all, _shownSource) ||
         _shownRevision != _controlRevision.value) {
       _shown = _filterAndSort(all);
@@ -316,7 +306,7 @@ class _WebCatalogState extends State<WebCatalog> {
     return _shown;
   }
 
-  List<_GalleryItem> _filterAndSort(List<Object> all) {
+  List<WebCardTileData> _filterAndSort(List<Object> all) {
     if (_generals) {
       final order = switch (_sort) {
         _Sort.defaultOrder => GeneralSortOrder.none,
@@ -341,14 +331,7 @@ class _WebCatalogState extends State<WebCatalog> {
           ...ordered.where((card) => card.faction != 'Utilities'),
           ...ordered.where((card) => card.faction == 'Utilities'),
         ])
-          (
-            id: card.id,
-            english: card.nameEn,
-            chinese: card.nameCn,
-            image: card.imagePath,
-            group: card.faction,
-            expansion: card.expansion,
-          ),
+          WebCardTileData.fromGeneral(card),
       ];
     }
     final order = _sort == _Sort.name
@@ -360,14 +343,7 @@ class _WebCatalogState extends State<WebCatalog> {
         subcategories: _subtypes,
         sortOrder: order,
       ).apply(all.cast<LibraryDTO>()))
-        (
-          id: card.id,
-          english: card.nameEn,
-          chinese: card.nameCn,
-          image: card.imagePath,
-          group: card.categoryEn,
-          expansion: null,
-        ),
+        WebCardTileData.fromLibrary(card),
     ];
   }
 
@@ -775,7 +751,7 @@ class _WebCatalogState extends State<WebCatalog> {
 
   Widget _gallery(
     double width,
-    List<_GalleryItem> items, {
+    List<WebCardTileData> items, {
     required bool desktopTiles,
   }) {
     const gap = _tileGap;
@@ -786,9 +762,11 @@ class _WebCatalogState extends State<WebCatalog> {
       240.0,
     );
     final inset = (width - cell * columns - gap * (columns - 1)) / 2;
-    final artworkHeight = cell * 880 / 630;
-    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final extent = artworkHeight + (_generals ? 70 : 79) * scale.clamp(1, 3);
+    final extent = WebCardTile.heightFor(
+      cell,
+      MediaQuery.textScalerOf(context),
+      general: _generals,
+    );
     _adjustScroll(
       columns: columns,
       stride: extent + gap,
@@ -806,11 +784,9 @@ class _WebCatalogState extends State<WebCatalog> {
         itemCount: items.length,
         itemBuilder: (context, index) {
           final item = items[index];
-          return _GalleryTile(
+          return WebCardTile(
             key: ValueKey(item.id),
             item: item,
-            general: _generals,
-            accent: _groupColor(item.group),
             selected: widget.selectedId == item.id,
             onTap: () {
               if (_grid case final geometry? when widget.selectedId == null) {
@@ -827,7 +803,7 @@ class _WebCatalogState extends State<WebCatalog> {
   void _adjustScroll({
     required int columns,
     required double stride,
-    required List<_GalleryItem> items,
+    required List<WebCardTileData> items,
   }) {
     final previous = _grid;
     final next = (columns: columns, stride: stride);
@@ -951,215 +927,6 @@ class _ExpansionFilterToken extends StatelessWidget {
             fontWeight: FontWeight.bold,
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _GalleryTile extends StatelessWidget {
-  const _GalleryTile({
-    super.key,
-    required this.item,
-    required this.general,
-    required this.selected,
-    required this.accent,
-    required this.onTap,
-  });
-  final _GalleryItem item;
-  final bool general;
-  final bool selected;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final name = context.name(item.english, item.chinese);
-    final expansion = item.expansion;
-    final pinType = general ? PinType.general : PinType.library;
-    final expansionName = expansion == null
-        ? null
-        : context.name(expansion.labelEn, expansion.labelCn);
-    final nameStyle = theme.textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w700,
-      height: 1.13,
-    );
-    return Material(
-      color: selected
-          ? colors.primaryContainer
-          : Color.alphaBlend(accent.withValues(alpha: .055), colors.surface),
-      shape: RoundedRectangleBorder(
-        side: BorderSide(
-          color: selected ? colors.primary : accent.withValues(alpha: .45),
-        ),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      elevation: 1,
-      shadowColor: colors.shadow.withValues(alpha: .15),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Semantics(
-            button: true,
-            selected: selected,
-            child: InkWell(
-              onTap: onTap,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 630 / 880,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        WebArtwork(
-                          item.image,
-                          fit: BoxFit.contain,
-                          alignment: Alignment.center,
-                        ),
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: onTap,
-                            excludeFromSemantics: true,
-                            canRequestFocus: false,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: accent, width: 2.5),
-                        ),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(10, 7, 10, general ? 6 : 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (expansion != null)
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Flexible(
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(top: 3),
-                                      child: Text(
-                                        name,
-                                        semanticsLabel: '$name, $expansionName',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: nameStyle,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Tooltip(
-                                    message: expansionName!,
-                                    excludeFromSemantics: true,
-                                    child: ExcludeSemantics(
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xff191919),
-                                          border: Border.all(
-                                            color: Colors.white54,
-                                            width: .5,
-                                          ),
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 9,
-                                            vertical: 5,
-                                          ),
-                                          child: Text(
-                                            expansion.badge,
-                                            style: theme.textTheme.labelSmall?.copyWith(
-                                              color: accent,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              height: 1.1,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            else ...[
-                              Text(
-                                name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: nameStyle,
-                              ),
-                              const SizedBox(height: 6),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Color.alphaBlend(
-                                    accent.withValues(alpha: .15),
-                                    colors.surfaceContainer,
-                                  ),
-                                  borderRadius: BorderRadius.circular(5),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  child: Text(
-                                    context.tr(item.group),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colors.onSurface,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.1,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (general) ...[
-                              const Spacer(),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: Text(
-                                  item.id,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    height: 1.1,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            top: 2,
-            right: 2,
-            child: WebPinButton(
-              key: ValueKey((item.id, pinType)),
-              id: item.id,
-              type: pinType,
-              artworkLabel: name,
-            ),
-          ),
-        ],
       ),
     );
   }
