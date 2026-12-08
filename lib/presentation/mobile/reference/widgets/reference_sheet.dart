@@ -61,12 +61,26 @@ class ReferenceSheet extends StatelessWidget {
     final chosen = selected;
     if (chosen == null || !context.mounted) return;
 
-    showModalBottomSheet<void>(
+    await showResolved(
+      context: context,
+      ref: chosen,
+      showChinese: showChinese,
+      isDark: isDark,
+    );
+  }
+
+  static Future<void> showResolved({
+    required BuildContext context,
+    required ResolvedReference ref,
+    required bool showChinese,
+    required bool isDark,
+  }) async {
+    await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (_) => ReferenceSheet._(
-        ref: chosen,
+        ref: ref,
         showChinese: showChinese,
         isDark: isDark,
       ),
@@ -144,14 +158,6 @@ class _SkillReferenceContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primaryName = showChinese ? ref.nameCn : ref.nameEn;
-    final secondaryName = showChinese ? ref.nameEn : ref.nameCn;
-    final primaryDesc = showChinese
-        ? (ref.descriptionCn ?? '')
-        : (ref.descriptionEn ?? '');
-    final secondaryDesc = showChinese
-        ? (ref.descriptionEn ?? '')
-        : (ref.descriptionCn ?? '');
     final type = ref.skillType;
     final typeLabel = type == null
         ? ''
@@ -161,12 +167,10 @@ class _SkillReferenceContent extends StatelessWidget {
         : AppTheme.codexSkillRef(isDark);
 
     return _ReferenceColumn(
-      title: primaryName,
-      subtitle: secondaryName == primaryName ? null : secondaryName,
+      title: showChinese ? ref.nameCn : ref.nameEn,
       badge: type != null && type.hasBadge ? typeLabel : null,
       badgeColor: typeColor,
-      body: primaryDesc,
-      secondaryBody: secondaryDesc,
+      body: (showChinese ? ref.descriptionCn : ref.descriptionEn) ?? '',
       isDark: isDark,
     );
   }
@@ -185,8 +189,6 @@ class _LibraryReferenceContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primaryName = showChinese ? ref.nameCn : ref.nameEn;
-    final secondaryName = showChinese ? ref.nameEn : ref.nameCn;
     final primaryCat = showChinese
         ? ref.categoryCn ?? ''
         : ref.categoryEn ?? '';
@@ -227,12 +229,11 @@ class _LibraryReferenceContent extends StatelessWidget {
         const SizedBox(width: 14),
         Expanded(
           child: _ReferenceColumn(
-            title: primaryName,
-            subtitle: secondaryName == primaryName ? null : secondaryName,
+            title: showChinese ? ref.nameCn : ref.nameEn,
             badge: primaryCat,
             badgeColor: color,
             body: effects,
-            secondaryBody: ref.range == null
+            rangeLabel: ref.range == null
                 ? null
                 : (showChinese ? '攻击范围：${ref.range}' : 'Range: ${ref.range}'),
             isDark: isDark,
@@ -256,8 +257,7 @@ class _TokenReferenceContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primaryName = showChinese ? ref.nameCn : ref.nameEn;
-    final secondaryName = showChinese ? ref.nameEn : ref.nameCn;
+    final name = showChinese ? ref.nameCn : ref.nameEn;
     final effects =
         (showChinese ? ref.effectCn ?? const [] : ref.effectEn ?? const [])
             .where((effect) => effect.trim().isNotEmpty)
@@ -274,8 +274,7 @@ class _TokenReferenceContent extends StatelessWidget {
 
     if (ref.imagePath == null || ref.imagePath!.isEmpty) {
       return _ReferenceColumn(
-        title: '「$primaryName」',
-        subtitle: secondaryName == primaryName ? null : secondaryName,
+        title: '「$name」',
         badge: badge,
         badgeColor: color,
         body: body,
@@ -314,8 +313,7 @@ class _TokenReferenceContent extends StatelessWidget {
         const SizedBox(width: 14),
         Expanded(
           child: _ReferenceColumn(
-            title: '「$primaryName」',
-            subtitle: secondaryName == primaryName ? null : secondaryName,
+            title: '「$name」',
             badge: badge,
             badgeColor: color,
             body: body,
@@ -329,20 +327,18 @@ class _TokenReferenceContent extends StatelessWidget {
 
 class _ReferenceColumn extends StatelessWidget {
   final String title;
-  final String? subtitle;
   final String? badge;
   final Color badgeColor;
   final String body;
-  final String? secondaryBody;
+  final String? rangeLabel;
   final bool isDark;
 
   const _ReferenceColumn({
     required this.title,
-    this.subtitle,
     this.badge,
     required this.badgeColor,
     required this.body,
-    this.secondaryBody,
+    this.rangeLabel,
     required this.isDark,
   });
 
@@ -356,28 +352,13 @@ class _ReferenceColumn extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.codexTerm(isDark),
-                    ),
-                  ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppTheme.codexSecondaryText(isDark),
-                      ),
-                    ),
-                  ],
-                ],
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.codexTerm(isDark),
+                ),
               ),
             ),
             if (badge != null && badge!.isNotEmpty) ...[
@@ -392,10 +373,10 @@ class _ReferenceColumn extends StatelessWidget {
           thickness: 0.5,
           color: AppTheme.codexDivider(isDark),
         ),
-        if (secondaryBody != null && secondaryBody!.isNotEmpty) ...[
+        if (rangeLabel != null) ...[
           const SizedBox(height: 10),
           Text(
-            secondaryBody!,
+            rangeLabel!,
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
