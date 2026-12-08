@@ -93,10 +93,12 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
       ResolverService().resolveGeneralSkills(
         _activeCard.skills,
         isChinese: true,
+        referenceSkills: _activeCard.referenceSkills,
       ),
       ResolverService().resolveGeneralSkills(
         _activeCard.skills,
         isChinese: false,
+        referenceSkills: _activeCard.referenceSkills,
       ),
       SkinLoader().getSkinsForBase(_activeCard.id),
     ]);
@@ -136,10 +138,12 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
       ResolverService().resolveGeneralSkills(
         _activeCard.skills,
         isChinese: true,
+        referenceSkills: _activeCard.referenceSkills,
       ),
       ResolverService().resolveGeneralSkills(
         _activeCard.skills,
         isChinese: false,
+        referenceSkills: _activeCard.referenceSkills,
       ),
     ]);
     if (!mounted) return;
@@ -448,7 +452,7 @@ class _GeneralDetailScreenState extends State<GeneralDetailScreen>
                 } else {
                   return _FaqList(
                     faq: card.faq,
-                    skillContext: card.skills,
+                    skillContext: card.skillReferenceContext,
                     isEnglish: _isEnglish,
                     theme: theme,
                   );

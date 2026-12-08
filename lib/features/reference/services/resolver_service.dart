@@ -278,17 +278,19 @@ class ResolverService {
     List<SkillDTO> skills, {
     bool isChinese = true,
     Iterable<Map<String, String>> referenceTokens = const [],
+    List<SkillDTO> referenceSkills = const [],
   }) async {
     await _ensureCache();
     final seen = <String>{};
     final results = <ResolvedReference>[];
 
+    final skillContext = [...skills, ...referenceSkills];
     for (final skill in skills) {
       final text = isChinese ? skill.descriptionCn : skill.descriptionEn;
       final refs = await resolve(
         text,
         isChinese: isChinese,
-        skillContext: skills,
+        skillContext: skillContext,
       );
       for (final ref in refs) {
         if (seen.add('${ref.type.name}:${ref.id ?? ref.bracketText}')) {

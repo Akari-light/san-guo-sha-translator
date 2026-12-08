@@ -15,6 +15,7 @@ class GeneralCard {
   final List<String> traitsEn;
   final Expansion expansion;
   final List<SkillDTO> skills;
+  final List<SkillDTO> referenceSkills;
   final List<Map<String, String>> faq;
   final List<String> sourceSkillIds;
   final List<String> aliases;
@@ -33,11 +34,14 @@ class GeneralCard {
     required this.traitsEn,
     required this.expansion,
     required this.skills,
+    this.referenceSkills = const [],
     this.faq = const [],
     this.sourceSkillIds = const [],
     this.aliases = const [],
     this.referenceTokens = const [],
   });
+
+  List<SkillDTO> get skillReferenceContext => [...skills, ...referenceSkills];
 
   factory GeneralCard.fromJson(
     Map<String, dynamic> json,
@@ -67,6 +71,10 @@ class GeneralCard {
             }
             return null;
           })
+          .whereType<SkillDTO>()
+          .toList(),
+      referenceSkills: (json['reference_skill_ids'] as List? ?? [])
+          .map((id) => skillMap[id])
           .whereType<SkillDTO>()
           .toList(),
       faq: (json['faq'] as List? ?? [])
