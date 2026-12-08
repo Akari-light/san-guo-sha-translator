@@ -420,6 +420,9 @@ class _WebReaderState extends State<WebReader> {
     bool? chineseText,
     bool secondary = false,
   }) {
+    final isChinese = chineseText ?? _chinese;
+    final tint = isChinese ? WebTint.lavender : WebTint.mint;
+    final ink = tint.ink(context);
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -431,25 +434,51 @@ class _WebReaderState extends State<WebReader> {
                 paragraph.trim(),
                 general: general,
                 references: true,
-                chineseText: chineseText,
+                chineseText: isChinese,
+                textStyle: secondary ? _translationBodyStyle(ink) : null,
+                bottomPadding: secondary ? 4 : 9,
               ),
             ),
       ],
     );
-    return secondary
-        ? DecoratedBox(
-            decoration: BoxDecoration(
-              border: BorderDirectional(
-                start: BorderSide(color: Theme.of(context).dividerColor, width: 2),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 12, top: 3),
-              child: content,
-            ),
-          )
-        : content;
+    if (!secondary) return content;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tint.surface(context),
+          border: BorderDirectional(start: BorderSide(color: ink, width: 2)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _translationLabel(isChinese, ink),
+              const SizedBox(height: 4),
+              content,
+            ],
+          ),
+        ),
+      ),
+    );
   }
+
+  TextStyle? _translationBodyStyle(Color ink) =>
+      Theme.of(context).textTheme.bodyLarge?.copyWith(
+        color: ink,
+        fontWeight: FontWeight.w400,
+        height: 1.58,
+        letterSpacing: 0,
+      );
+
+  Widget _translationLabel(bool chinese, Color ink) => Text(
+    chinese ? '中文' : 'English',
+    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+      color: ink,
+      fontWeight: FontWeight.w800,
+    ),
+  );
 
   Future<void> _openReference(
     BuildContext anchor,
@@ -810,120 +839,152 @@ class _WebReaderState extends State<WebReader> {
       );
 
   Widget _generalHeader(GeneralCard card, {required bool pinnedPortrait}) =>
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final theme = Theme.of(context);
-          final colors = theme.colorScheme;
-          final faction = AppTheme.factionColor(card.faction);
-          final name = card.nameCn.isEmpty ? card.nameEn : card.nameCn;
-          final subtitle = card.nameEn;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-.36, -.28),
-                radius: .31,
-                colors: [
-                  faction.withValues(alpha: .17),
-                  faction.withValues(alpha: 0),
-                ],
+      _detailHeader(
+        name: card.nameCn.isEmpty ? card.nameEn : card.nameCn,
+        subtitle: card.nameEn,
+        image: _skin?.imagePath ?? card.imagePath,
+        accent: AppTheme.factionColor(card.faction),
+        pinnedPortrait: pinnedPortrait,
+        titleBadge: _expansionToken(card.expansion),
+        pin: WebPinButton(
+          key: ValueKey(card.id),
+          id: card.id,
+          type: PinType.general,
+        ),
+        profile: pinnedPortrait ? null : _generalProfile(card),
+        extraActions: [
+          if (_editions.length > 1)
+            Semantics(
+              expanded: _showEditions,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _showEditions = !_showEditions),
+                icon: Icon(
+                  _showEditions ? Icons.expand_less : Icons.expand_more,
+                  size: 17,
+                ),
+                label: Text(
+                  _chinese
+                      ? '版本 (${_editions.length})'
+                      : 'Editions (${_editions.length})',
+                ),
               ),
             ),
-            child: Padding(
-              padding: EdgeInsets.all(constraints.maxWidth >= 520 ? 20 : 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        ],
+        actionContent: _showEditions && _editions.length > 1
+            ? _editionChoices(card)
+            : null,
+      );
+
+  Widget _detailHeader({
+    required String name,
+    required String subtitle,
+    required String image,
+    required Color accent,
+    required bool pinnedPortrait,
+    required Widget pin,
+    Widget? titleBadge,
+    Widget? profile,
+    List<Widget> identityDetails = const [],
+    List<Widget> extraActions = const [],
+    Widget? actionContent,
+    bool horizontal = false,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      final wide = constraints.maxWidth >= 520;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(-.36, -.28),
+            radius: .31,
+            colors: [
+              accent.withValues(alpha: .17),
+              accent.withValues(alpha: 0),
+            ],
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(wide ? 20 : 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (!pinnedPortrait) ...[
-                        SizedBox(
-                          width: constraints.maxWidth < 380 ? 62 : 86,
-                          child: _portrait(_skin?.imagePath ?? card.imagePath, name),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  if (!pinnedPortrait) ...[
+                    SizedBox(
+                      width: horizontal ? 92 : (constraints.maxWidth < 380 ? 62 : 86),
+                      child: _portrait(image, name, horizontal: horizontal),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Wrap(
-                              spacing: 12,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    name,
-                                    style: theme.textTheme.headlineLarge?.copyWith(
-                                      fontSize: constraints.maxWidth >= 520 ? 46 : 32,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.16,
-                                    ),
-                                  ),
-                                ),
-                                _expansionToken(card.expansion),
-                              ],
-                            ),
-                            if (subtitle.isNotEmpty && subtitle != name)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  subtitle,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                name,
+                                style: theme.textTheme.headlineLarge?.copyWith(
+                                  fontSize: wide ? 46 : 32,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.16,
                                 ),
                               ),
-
+                            ),
+                            if (titleBadge != null) titleBadge,
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      WebPinButton(
-                        key: ValueKey(card.id),
-                        id: card.id,
-                        type: PinType.general,
-                      ),
-                    ],
-                  ),
-                  if (!pinnedPortrait) _generalProfile(card),
-                  const SizedBox(height: 10),
-                  const Divider(height: 1),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _bilingualButton(),
-                      if (_editions.length > 1)
-                        Semantics(
-                          expanded: _showEditions,
-                          child: TextButton.icon(
-                            onPressed: () => setState(() => _showEditions = !_showEditions),
-                            icon: Icon(
-                              _showEditions ? Icons.expand_less : Icons.expand_more,
-                              size: 17,
-                            ),
-                            label: Text(
-                              _chinese
-                                  ? '版本 (${_editions.length})'
-                                  : 'Editions (${_editions.length})',
+                        if (subtitle.isNotEmpty && subtitle != name)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              subtitle,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                        if (identityDetails.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: identityDetails,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  if (_showEditions && _editions.length > 1) _editionChoices(card),
+                  const SizedBox(width: 4),
+                  pin,
                 ],
               ),
-            ),
-          );
-        },
+              if (profile != null) profile,
+              const SizedBox(height: 10),
+              const Divider(height: 1),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [_bilingualButton(), ...extraActions],
+              ),
+              if (actionContent != null) actionContent,
+            ],
+          ),
+        ),
       );
+    },
+  );
 
   Widget _bilingualButton() => Semantics(
     toggled: _bilingual,
@@ -1446,120 +1507,54 @@ class _WebReaderState extends State<WebReader> {
   Widget _libraryHeader(LibraryDTO card, {required bool pinnedPortrait}) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final title = card.nameCn.isEmpty ? card.nameEn : card.nameCn;
     final category = _text(card.categoryEn, card.categoryCn);
     final subtype = _text(card.subCategoryEn ?? '', card.subCategoryCn ?? '');
     final accent = AppTheme.categoryColor(
       card.categoryEn,
       theme.brightness == Brightness.dark,
     );
+    final detailStyle = theme.textTheme.labelLarge?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (category.isNotEmpty)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: BorderDirectional(
-                          start: BorderSide(color: accent, width: 2),
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 8),
-                        child: Text(
-                          category,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (subtype.isNotEmpty && subtype != category)
-                    Text(
-                      subtype,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  if (card.range case final range?)
-                    Text(
-                      _chinese ? '攻击范围 $range' : 'Range $range',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                ],
+    return _detailHeader(
+      name: card.nameCn.isEmpty ? card.nameEn : card.nameCn,
+      subtitle: card.nameEn,
+      image: card.imagePath,
+      horizontal: card.isHorizontal,
+      accent: accent,
+      pinnedPortrait: pinnedPortrait,
+      pin: WebPinButton(
+        key: ValueKey(card.id),
+        id: card.id,
+        type: PinType.library,
+      ),
+      titleBadge: category.isEmpty
+          ? null
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(
+                  accent.withValues(alpha: .14),
+                  colors.surface,
+                ),
+                border: Border.all(color: accent.withValues(alpha: .45)),
+                borderRadius: BorderRadius.circular(7),
               ),
-            ),
-            const SizedBox(width: 6),
-            _bilingualButton(),
-            WebPinButton(
-              key: ValueKey(card.id),
-              id: card.id,
-              type: PinType.library,
-            ),
-          ],
-        ),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.only(top: 15, bottom: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (!pinnedPortrait) ...[
-                SizedBox(
-                  width: card.isHorizontal ? 92 : 68,
-                  child: _portrait(
-                    card.imagePath,
-                    title,
-                    horizontal: card.isHorizontal,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  category,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(width: 14),
-              ],
-              Expanded(
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 3,
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        style: (pinnedPortrait
-                                ? theme.textTheme.displaySmall
-                                : theme.textTheme.headlineMedium)
-                            ?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              height: 1.16,
-                            ),
-                      ),
-                    ),
-                    if (card.nameEn.isNotEmpty && card.nameEn != title)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 3),
-                        child: Text(
-                          card.nameEn,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
               ),
-            ],
-          ),
-        ),
+            ),
+      identityDetails: [
+        if (subtype.isNotEmpty && subtype != category)
+          Text(subtype, style: detailStyle),
+        if (card.range case final range?)
+          Text(_chinese ? '攻击范围 $range' : 'Range $range', style: detailStyle),
       ],
     );
   }
@@ -1599,60 +1594,101 @@ class _WebReaderState extends State<WebReader> {
     List<Map<String, String>> entries, {
     bool library = false,
     GeneralCard? general,
-  }) => [
-    for (final (index, entry) in entries.indexed) ...[
-      const Divider(height: 1),
-      ExpansionTile(
-        key: _rulingKeys.putIfAbsent(index, GlobalKey.new),
-        controller: _rulingControllers.putIfAbsent(index, ExpansibleController.new),
-        initiallyExpanded: library && entries.length <= 2,
-        leading: Icon(
-          Icons.question_answer_outlined,
-          color: WebTint.peach.ink(context),
-          size: 19,
-        ),
-        tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-        childrenPadding: const EdgeInsetsDirectional.fromSTEB(16, 0, 12, 12),
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        shape: const Border(),
-        collapsedShape: const Border(),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final answerBackground = Color.alphaBlend(
+      colors.primary.withValues(alpha: .07),
+      colors.surfaceContainer,
+    );
+    final alternateChinese = !_chinese;
+    final alternateInk = (alternateChinese ? WebTint.lavender : WebTint.mint)
+        .ink(context);
+    final secondaryTextStyle = _translationBodyStyle(alternateInk);
+    return [
+      for (final (index, entry) in entries.indexed) ...[
+        const Divider(height: 1),
+        ExpansionTile(
+          key: _rulingKeys.putIfAbsent(index, GlobalKey.new),
+          controller: _rulingControllers.putIfAbsent(index, ExpansibleController.new),
+          initiallyExpanded: library && entries.length <= 2,
+          leading: Icon(
+            Icons.question_answer_outlined,
+            color: WebTint.peach.ink(context),
+            size: 19,
+          ),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+          childrenPadding: const EdgeInsetsDirectional.fromSTEB(38, 2, 8, 14),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _body(
+                _text(entry['q_en'] ?? '', entry['q_cn'] ?? ''),
+                general: general,
+                bottomPadding: 0,
+                textStyle: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.35,
+                ),
+              ),
+              if (_bilingual)
+                _body(
+                  _chinese ? entry['q_en'] ?? '' : entry['q_cn'] ?? '',
+                  general: general,
+                  chineseText: alternateChinese,
+                  bottomPadding: 0,
+                  textStyle: theme.textTheme.bodySmall?.copyWith(
+                    color: alternateInk,
+                    height: 1.35,
+                  ),
+                ),
+            ],
+          ),
           children: [
-            _body(
-              _text(entry['q_en'] ?? '', entry['q_cn'] ?? ''),
-              general: general,
-              bottomPadding: 0,
-              textStyle: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                height: 1.35,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: answerBackground,
+                border: BorderDirectional(
+                  start: BorderSide(
+                    color: colors.primary.withValues(alpha: .72),
+                    width: 2,
+                  ),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _body(
+                      _text(entry['a_en'] ?? '', entry['a_cn'] ?? ''),
+                      general: general,
+                      bottomPadding: 0,
+                    ),
+                    if (_bilingual) ...[
+                      const Divider(height: 17),
+                      _translationLabel(alternateChinese, alternateInk),
+                      const SizedBox(height: 4),
+                      _body(
+                        _chinese ? entry['a_en'] ?? '' : entry['a_cn'] ?? '',
+                        general: general,
+                        chineseText: alternateChinese,
+                        textStyle: secondaryTextStyle,
+                        bottomPadding: 0,
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-            if (_bilingual)
-              _body(
-                _chinese ? entry['q_en'] ?? '' : entry['q_cn'] ?? '',
-                general: general,
-                chineseText: !_chinese,
-                bottomPadding: 0,
-                textStyle: const TextStyle(fontSize: 13),
-              ),
           ],
         ),
-        children: [
-          _body(
-            _text(entry['a_en'] ?? '', entry['a_cn'] ?? ''),
-            general: general,
-          ),
-          if (_bilingual)
-            _body(
-              _chinese ? entry['a_en'] ?? '' : entry['a_cn'] ?? '',
-              general: general,
-              chineseText: !_chinese,
-            ),
-        ],
-      ),
-    ],
-  ];
+      ],
+    ];
+  }
 
   List<Widget> _rule(CodexEntryDTO entry) {
     final theme = Theme.of(context);
