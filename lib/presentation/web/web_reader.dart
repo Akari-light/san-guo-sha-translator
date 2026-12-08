@@ -421,8 +421,9 @@ class _WebReaderState extends State<WebReader> {
     bool secondary = false,
   }) {
     final isChinese = chineseText ?? _chinese;
-    final tint = isChinese ? WebTint.lavender : WebTint.mint;
-    final ink = tint.ink(context);
+    final textStyle = secondary
+        ? _translationBodyStyle(_translationInk(isChinese))
+        : null;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -435,31 +436,21 @@ class _WebReaderState extends State<WebReader> {
                 general: general,
                 references: true,
                 chineseText: isChinese,
-                textStyle: secondary ? _translationBodyStyle(ink) : null,
-                bottomPadding: secondary ? 4 : 9,
+                textStyle: textStyle,
               ),
             ),
       ],
     );
     if (!secondary) return content;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 9),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tint.surface(context),
-          border: BorderDirectional(start: BorderSide(color: ink, width: 2)),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: BorderDirectional(
+          start: BorderSide(color: Theme.of(context).dividerColor, width: 2),
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 9, 12, 5),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _translationLabel(isChinese, ink),
-              const SizedBox(height: 4),
-              content,
-            ],
-          ),
-        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 12, top: 3),
+        child: content,
       ),
     );
   }
@@ -472,13 +463,8 @@ class _WebReaderState extends State<WebReader> {
         letterSpacing: 0,
       );
 
-  Widget _translationLabel(bool chinese, Color ink) => Text(
-    chinese ? '中文' : 'English',
-    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-      color: ink,
-      fontWeight: FontWeight.w800,
-    ),
-  );
+  Color _translationInk(bool chinese) =>
+      (chinese ? WebTint.lavender : WebTint.mint).ink(context);
 
   Future<void> _openReference(
     BuildContext anchor,
@@ -1416,7 +1402,7 @@ class _WebReaderState extends State<WebReader> {
                                     Text(
                                       alternate,
                                       style: theme.textTheme.bodyMedium?.copyWith(
-                                        color: colors.onSurfaceVariant,
+                                        color: _translationInk(!_chinese),
                                       ),
                                     ),
                                   if (kind.isNotEmpty)
@@ -1586,8 +1572,7 @@ class _WebReaderState extends State<WebReader> {
       colors.surfaceContainer,
     );
     final alternateChinese = !_chinese;
-    final alternateInk = (alternateChinese ? WebTint.lavender : WebTint.mint)
-        .ink(context);
+    final alternateInk = _translationInk(alternateChinese);
     final secondaryTextStyle = _translationBodyStyle(alternateInk);
     return [
       for (final (index, entry) in entries.indexed) ...[
@@ -1653,9 +1638,7 @@ class _WebReaderState extends State<WebReader> {
                       bottomPadding: 0,
                     ),
                     if (_bilingual) ...[
-                      const Divider(height: 17),
-                      _translationLabel(alternateChinese, alternateInk),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 8),
                       _body(
                         _chinese ? entry['a_en'] ?? '' : entry['a_cn'] ?? '',
                         general: general,
