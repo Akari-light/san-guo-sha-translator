@@ -641,20 +641,20 @@ class _WebReaderState extends State<WebReader> {
     builder: (context, snapshot) {
       final general = card is GeneralCard ? card : null;
       final refs = snapshot.data;
-      if (general == null && !snapshot.hasError && (refs?.isEmpty ?? true)) {
-        return const SizedBox.shrink();
-      }
-
       final theme = Theme.of(context);
       final heading = _chinese ? '引用' : 'References';
-      final content = Column(
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(
-            header: true,
-            child: Text(heading, style: theme.textTheme.titleSmall),
-          ),
-          const SizedBox(height: 8),
+          if (general == null)
+            _heading(heading)
+          else ...[
+            Semantics(
+              header: true,
+              child: Text(heading, style: theme.textTheme.titleSmall),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (snapshot.hasError)
             TextButton(
               onPressed: () => setState(() => _references.remove(_chinese)),
@@ -683,18 +683,6 @@ class _WebReaderState extends State<WebReader> {
         ],
       );
 
-      if (general != null) return content;
-      return Padding(
-        padding: const EdgeInsets.only(top: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Divider(height: 1),
-            const SizedBox(height: 12),
-            content,
-          ],
-        ),
-      );
     },
   );
 
@@ -1033,11 +1021,11 @@ class _WebReaderState extends State<WebReader> {
                 ),
               ),
             ),
-          references,
           if (general == null && faq.isNotEmpty) ...[
             _heading(_chinese ? '常见问答' : 'FAQ & rulings'),
             ..._faq(faq, library: true),
           ],
+          references,
         ],
       );
       return Column(
@@ -1455,129 +1443,126 @@ class _WebReaderState extends State<WebReader> {
     );
   }
 
-  Widget _libraryHeader(LibraryDTO card, {required bool pinnedPortrait}) =>
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final theme = Theme.of(context);
-          final colors = theme.colorScheme;
-          final wide = constraints.maxWidth >= 520;
-          final name = card.nameCn.isEmpty ? card.nameEn : card.nameCn;
-          final category = _text(card.categoryEn, card.categoryCn);
-          final subtype = _text(
-            card.subCategoryEn ?? '',
-            card.subCategoryCn ?? '',
-          );
-          final accent = AppTheme.categoryColor(
-            card.categoryEn,
-            theme.brightness == Brightness.dark,
-          );
-          final identity = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  name,
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    fontSize: wide ? 44 : 32,
-                    fontWeight: FontWeight.w800,
-                    height: 1.16,
-                  ),
-                ),
-              ),
-              if (card.nameEn.isNotEmpty && card.nameEn != name)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    card.nameEn,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 9),
-              Wrap(
+  Widget _libraryHeader(LibraryDTO card, {required bool pinnedPortrait}) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final title = card.nameCn.isEmpty ? card.nameEn : card.nameCn;
+    final category = _text(card.categoryEn, card.categoryCn);
+    final subtype = _text(card.subCategoryEn ?? '', card.subCategoryCn ?? '');
+    final accent = AppTheme.categoryColor(
+      card.categoryEn,
+      theme.brightness == Brightness.dark,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Wrap(
                 spacing: 10,
-                runSpacing: 6,
+                runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (category.isNotEmpty)
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Color.alphaBlend(
-                          accent.withValues(alpha: .16),
-                          colors.surface,
+                        border: BorderDirectional(
+                          start: BorderSide(color: accent, width: 2),
                         ),
-                        borderRadius: BorderRadius.circular(20),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
+                        padding: const EdgeInsetsDirectional.only(start: 8),
                         child: Text(
                           category,
-                          style: theme.textTheme.labelMedium?.copyWith(
+                          style: theme.textTheme.labelLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                     ),
                   if (subtype.isNotEmpty && subtype != category)
-                    Text(subtype, style: theme.textTheme.labelMedium),
+                    Text(
+                      subtype,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                   if (card.range case final range?)
                     Text(
                       _chinese ? '攻击范围 $range' : 'Range $range',
-                      style: theme.textTheme.labelMedium,
-                    ),
-                ],
-              ),
-            ],
-          );
-          final actions = Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _bilingualButton(),
-              WebPinButton(
-                key: ValueKey(card.id),
-                id: card.id,
-                type: PinType.library,
-              ),
-            ],
-          );
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (!pinnedPortrait) ...[
-                    SizedBox(
-                      width: card.isHorizontal ? 98 : 76,
-                      child: _portrait(
-                        card.imagePath,
-                        name,
-                        horizontal: card.isHorizontal,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(child: identity),
-                  if (wide) ...[
-                    const SizedBox(width: 12),
-                    actions,
-                  ],
                 ],
               ),
-              if (!wide) actions,
-              const SizedBox(height: 10),
-              const Divider(height: 1),
+            ),
+            const SizedBox(width: 6),
+            _bilingualButton(),
+            WebPinButton(
+              key: ValueKey(card.id),
+              id: card.id,
+              type: PinType.library,
+            ),
+          ],
+        ),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.only(top: 15, bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (!pinnedPortrait) ...[
+                SizedBox(
+                  width: card.isHorizontal ? 92 : 68,
+                  child: _portrait(
+                    card.imagePath,
+                    title,
+                    horizontal: card.isHorizontal,
+                  ),
+                ),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 3,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: (pinnedPortrait
+                                ? theme.textTheme.displaySmall
+                                : theme.textTheme.headlineMedium)
+                            ?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              height: 1.16,
+                            ),
+                      ),
+                    ),
+                    if (card.nameEn.isNotEmpty && card.nameEn != title)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 3),
+                        child: Text(
+                          card.nameEn,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
-          );
-        },
-      );
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _card(LibraryDTO card, {required bool pinnedPortrait}) => _cardLayout(
     header: _libraryHeader(card, pinnedPortrait: pinnedPortrait),
@@ -1620,14 +1605,13 @@ class _WebReaderState extends State<WebReader> {
       ExpansionTile(
         key: _rulingKeys.putIfAbsent(index, GlobalKey.new),
         controller: _rulingControllers.putIfAbsent(index, ExpansibleController.new),
-        leading: library
-            ? null
-            : Icon(
-                Icons.question_answer_outlined,
-                color: WebTint.peach.ink(context),
-                size: 19,
-              ),
-        tilePadding: EdgeInsets.symmetric(horizontal: library ? 12 : 8),
+        initiallyExpanded: library && entries.length <= 2,
+        leading: Icon(
+          Icons.question_answer_outlined,
+          color: WebTint.peach.ink(context),
+          size: 19,
+        ),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 8),
         childrenPadding: const EdgeInsetsDirectional.fromSTEB(16, 0, 12, 12),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         shape: const Border(),
