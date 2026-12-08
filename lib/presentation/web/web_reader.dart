@@ -367,18 +367,30 @@ class _WebReaderState extends State<WebReader> {
   }) => Builder(
     builder: (context) {
       final theme = Theme.of(context);
-      final style = textStyle ?? theme.textTheme.bodyLarge?.copyWith(
-        height: 1.58,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0,
-      );
+      final isChinese = chineseText ?? _chinese;
+      final baseStyle = textStyle ??
+          theme.textTheme.bodyLarge?.copyWith(
+            height: 1.58,
+            fontWeight: FontWeight.w400,
+            letterSpacing: 0,
+          );
+      // Use stable Simplified Chinese punctuation before browser font fallback.
+      final style = isChinese
+          ? (baseStyle ?? const TextStyle()).copyWith(
+              locale: const Locale('zh', 'CN'),
+              fontFamilyFallback: [
+                'ChineseReaderPunctuation',
+                ...?baseStyle?.fontFamilyFallback,
+              ],
+            )
+          : baseStyle;
       return Padding(
         padding: EdgeInsets.only(bottom: bottomPadding),
         child: ReferenceText(
           text: value,
           style: style,
           isDark: theme.brightness == Brightness.dark,
-          isChineseText: chineseText ?? _chinese,
+          isChineseText: isChinese,
           linkBuilder: !references && general == null
               ? null
               : (text, chinese) => Builder(

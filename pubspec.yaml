@@ -32,6 +32,11 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  fonts:
+    - family: ChineseReaderPunctuation
+      fonts:
+        - asset: web/typography/NotoSansSC-Punctuation.ttf
+
   assets:
     - path: assets/images/web_general_banner.webp
       platforms: [web]
