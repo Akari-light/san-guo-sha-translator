@@ -405,17 +405,19 @@ class _WebReaderState extends State<WebReader> {
     bool references = false,
     bool? chineseText,
     bool emphasis = false,
+    TextStyle? textStyle,
+    double bottomPadding = 9,
   }) => Builder(
     builder: (context) {
       final theme = Theme.of(context);
-      final style = theme.textTheme.bodyLarge?.copyWith(
+      final style = textStyle ?? theme.textTheme.bodyLarge?.copyWith(
         height: 1.58,
         fontWeight: emphasis ? FontWeight.w700 : FontWeight.w400,
-        color: emphasis ? WebTint.mint.ink(context) : null,
+        color: emphasis ? theme.colorScheme.primary : null,
         letterSpacing: 0,
       );
       return Padding(
-        padding: const EdgeInsets.only(bottom: 9),
+        padding: EdgeInsets.only(bottom: bottomPadding),
         child: ReferenceText(
           text: value,
           style: style,
@@ -566,7 +568,7 @@ class _WebReaderState extends State<WebReader> {
         ? await ResolverService().resolve(
             text,
             isChinese: chinese,
-            skillContext: general?.skills ?? const [],
+            skillContext: general?.skillReferenceContext ?? const [],
           )
         : [reference];
     if (!mounted ||
@@ -713,6 +715,7 @@ class _WebReaderState extends State<WebReader> {
         general.skills,
         isChinese: chinese,
         referenceTokens: general.referenceTokens,
+        referenceSkills: general.referenceSkills,
       ),
       LibraryDTO library => resolver.resolveLibraryEffects(
         chinese ? library.effectCn : library.effectEn,
@@ -1182,7 +1185,7 @@ class _WebReaderState extends State<WebReader> {
             Padding(padding: const EdgeInsets.only(bottom: 16), child: terms),
           if (general != null) ...[
             if (_showFaq)
-              ..._faq(faq, showHeading: false)
+              ..._faq(faq, showHeading: false, general: general)
             else
               for (final (index, _) in general.skills.indexed)
                 _skill(general, index),
@@ -1735,7 +1738,11 @@ class _WebReaderState extends State<WebReader> {
     horizontal: card.isHorizontal,
   );
 
-  List<Widget> _faq(List<Map<String, String>> entries, {bool showHeading = true}) => [
+  List<Widget> _faq(
+    List<Map<String, String>> entries, {
+    bool showHeading = true,
+    GeneralCard? general,
+  }) => [
     if (showHeading && entries.isNotEmpty)
       Padding(
         key: _faqKey,
@@ -1764,24 +1771,36 @@ class _WebReaderState extends State<WebReader> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            _body(
               _text(entry['q_en'] ?? '', entry['q_cn'] ?? ''),
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              general: general,
+              bottomPadding: 0,
+              textStyle: Theme.of(context).textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 height: 1.35,
               ),
             ),
             if (_bilingual)
-              Text(
+              _body(
                 _chinese ? entry['q_en'] ?? '' : entry['q_cn'] ?? '',
-                style: const TextStyle(fontSize: 13),
+                general: general,
+                chineseText: !_chinese,
+                bottomPadding: 0,
+                textStyle: const TextStyle(fontSize: 13),
               ),
           ],
         ),
         children: [
-          _body(_text(entry['a_en'] ?? '', entry['a_cn'] ?? '')),
+          _body(
+            _text(entry['a_en'] ?? '', entry['a_cn'] ?? ''),
+            general: general,
+          ),
           if (_bilingual)
-            _body(_chinese ? entry['a_en'] ?? '' : entry['a_cn'] ?? ''),
+            _body(
+              _chinese ? entry['a_en'] ?? '' : entry['a_cn'] ?? '',
+              general: general,
+              chineseText: !_chinese,
+            ),
         ],
       ),
     ],
