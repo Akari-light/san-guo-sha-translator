@@ -27,7 +27,9 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || (github.ref_name == 'main' && 'qa' || 'branch-preview') }}
+    environment:
+      name: ${{ github.event_name == 'workflow_dispatch' && 'production' || (github.ref_name == 'main' && 'qa' || 'branch-preview') }}
+      deployment: false
     env:
       TARGET: ${{ github.event_name == 'workflow_dispatch' && 'production' || (github.ref_name == 'main' && 'qa' || 'branch-preview') }}
       APPROVED_SHA: ${{ inputs.qa_commit }}
@@ -60,7 +62,23 @@ jobs:
             --dart-define="SHA_CHANNEL=$TARGET"
           test -f build/web/assets/assets/data/skills.json
           test -z "$(find build/web -name general_embeddings.bin -o -name mobilenet_v2.tflite)"
+      - name: Check Cloudflare credentials
+        id: cloudflare
+        env:
+          HAS_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        shell: bash
+        run: |
+          if [[ "$HAS_ACCOUNT_ID" == true && "$HAS_API_TOKEN" == true ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$TARGET" == production ]]; then
+            echo "::error::Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN before publishing."
+            exit 1
+          else
+            echo "::notice::Cloudflare preview skipped. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to enable preview deploys."
+          fi
       - name: Deploy to Cloudflare
+        if: steps.cloudflare.outputs.ready == 'true'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
