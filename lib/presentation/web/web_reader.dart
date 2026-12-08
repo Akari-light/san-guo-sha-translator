@@ -675,15 +675,11 @@ class _WebReaderState extends State<WebReader> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (general == null)
-            _heading(heading)
-          else ...[
-            Semantics(
-              header: true,
-              child: Text(heading, style: theme.textTheme.titleSmall),
-            ),
-            const SizedBox(height: 8),
-          ],
+          Semantics(
+            header: true,
+            child: Text(heading, style: theme.textTheme.titleSmall),
+          ),
+          const SizedBox(height: 8),
           if (snapshot.hasError)
             TextButton(
               onPressed: () => setState(() => _references.remove(_chinese)),
@@ -711,7 +707,6 @@ class _WebReaderState extends State<WebReader> {
             ),
         ],
       );
-
     },
   );
 
@@ -752,17 +747,6 @@ class _WebReaderState extends State<WebReader> {
         }
 
         final theme = Theme.of(anchor);
-        if (general == null) {
-          return passive
-              ? Chip(label: Text(name), avatar: Icon(icon, size: 16))
-              : TextButton.icon(
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                  iconAlignment: IconAlignment.end,
-                  label: Text(name),
-                  onPressed: open,
-                );
-        }
-
         final colors = theme.colorScheme;
         final dark = theme.brightness == Brightness.dark;
         final token = reference.type == ReferenceType.token;
@@ -1055,7 +1039,6 @@ class _WebReaderState extends State<WebReader> {
             else
               for (final (index, _) in general.skills.indexed)
                 _skill(general, index),
-            const Divider(height: 25),
           ] else if (paragraphs.isNotEmpty)
             DecoratedBox(
               decoration: BoxDecoration(
@@ -1086,6 +1069,7 @@ class _WebReaderState extends State<WebReader> {
             _heading(_chinese ? '常见问答' : 'FAQ & rulings'),
             ..._faq(faq, library: true),
           ],
+          const Divider(height: 25),
           references,
         ],
       );
