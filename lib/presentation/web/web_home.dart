@@ -148,7 +148,7 @@ class _WebHomeState extends State<WebHome> {
       tint: WebTint.peach,
       artwork: const FittedBox(
         fit: BoxFit.cover,
-        alignment: Alignment(0, -.57),
+        alignment: Alignment(0, -.20),
         clipBehavior: Clip.hardEdge,
         // Use only the illustration inside the printed card frame.
         child: ClipRect(
